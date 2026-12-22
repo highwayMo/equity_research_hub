@@ -217,7 +217,7 @@
       color: var(--text);
     }
 
-    /* Candidate Chips (D placement + B exchange badge) */
+    /* 原本的样式：去掉 :empty，保留正常搜索出结果时的排版 */
     .matches-wrap {
       display: flex;
       flex-wrap: wrap;
@@ -226,6 +226,14 @@
       gap: 8px;
       margin: 12px 0 20px;
       min-height: 30px;
+    }
+
+    /* 新增：为空时彻底隐藏，不占任何高度和间距 */
+    .matches-wrap:empty {
+      display: none;
+      margin: 0;
+      padding: 0;
+      min-height: 0;
     }
 
     .chip {
@@ -285,7 +293,7 @@
       justify-content: center;
       align-items: center;
       gap: 8px;
-      margin: -6px 0 20px;
+      margin: 16px 0 20px;
     }
 
     .local-label {
@@ -1118,6 +1126,70 @@
       background: var(--accent);
       color: #fff;
     }
+
+    /* 本地服务状态齿轮按钮 */
+    .service-status-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid #d1fae5;
+      background-color: #ecfdf5;
+      color: #065f46;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      user-select: none;
+    }
+
+    .service-status-btn:hover {
+      filter: brightness(0.96);
+      transform: translateY(-1px);
+    }
+
+    .service-status-btn:active {
+      transform: translateY(0);
+    }
+
+    /* 停止状态样式 */
+    .service-status-btn.stopped {
+      border-color: #fecaca;
+      background-color: #fef2f2;
+      color: #991b1b;
+    }
+
+    /* 齿轮图标 */
+    .gear-icon {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      transform-origin: center center;
+    }
+
+    /* 运行中：绿色 + 12秒一圈匀速旋转 */
+    .service-status-btn.running .gear-icon {
+      color: #10b981;
+      animation: gear-spin 12s linear infinite;
+    }
+
+    /* 已停止：红色 + 停止旋转 */
+    .service-status-btn.stopped .gear-icon {
+      color: #ef4444;
+      animation: gear-spin 12s linear infinite;
+      animation-play-state: paused;
+    }
+
+    @keyframes gear-spin {
+      from {
+        transform: rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg);
+      }
+    }
   </style>
 </head>
 
@@ -1127,7 +1199,14 @@
     <header class="header">
       <h1>A股财报 PDF 下载器</h1>
       <p>自动核对本地已下载财报，按年份 × 报告期直观查漏补缺</p>
-      <button id="stopServiceBtn" type="button" class="btn btn-danger-outline stop-service-btn">停止服务并关闭页面</button>
+      <button id="serviceStatusBtn" class="service-status-btn running" type="button" title="点击停止本地服务">
+        <svg class="gear-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path
+            d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" />
+        </svg>
+        <span id="serviceStatusText">服务运行中</span>
+      </button>
+
     </header>
 
     <!-- Spotlight Search Card (Scheme D) -->
@@ -1138,7 +1217,7 @@
           <path stroke-linecap="round" d="M20 20l-3.5-3.5"></path>
         </svg>
       </div>
-      <input id="keyword" class="search-input" type="text" value="紫金矿业" placeholder="输入股票名称或 6 位代码，例如：紫金矿业、002532…"
+      <input id="keyword" class="search-input" type="text" placeholder="输入股票名称或 6 位代码，例如：紫金矿业、002532…"
         autocomplete="off" />
       <button id="searchBtn" type="button" class="btn btn-soft">搜索</button>
     </section>
@@ -1794,13 +1873,19 @@
       localCompaniesEl.style.display = "flex";
       localCompaniesEl.innerHTML = `<span class="local-label">本地已有：</span>`;
       state.localCompanies.forEach(company => {
-        const ex = getExchange(company);
+        const code = String(company.code || "").toUpperCase();
+        const badgeText = company.badge || (
+          /^[A-Z]/.test(code) ? "美" :
+            code.startsWith("688") || code.startsWith("689") ? "科创" :
+              code.startsWith("300") || code.startsWith("301") || code.startsWith("302") ? "创业" :
+                code.startsWith("6") || code.startsWith("9") ? "沪" : "深"
+        );
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip" + (state.selectedStock && state.selectedStock.code === company.code ? " active" : "");
         chip.dataset.code = company.code;
         chip.title = `点击查看 ${company.name} (${company.code}) 的财报状态`;
-        chip.innerHTML = `<span class="ex-badge">${ex === "SH" ? "沪" : "深"}</span><span>${escapeHtml(company.name)}</span><span class="mono" style="opacity:0.75;">${escapeHtml(company.code)}</span><span class="count-badge tabular">${company.reportCount}份</span>`;
+        chip.innerHTML = `<span class="ex-badge">${escapeHtml(badgeText)}</span><span>${escapeHtml(company.name)}</span><span class="mono" style="opacity:0.75;">${escapeHtml(company.code)}</span><span class="count-badge tabular">${company.reportCount}份</span>`;
         chip.onclick = () => selectStockAndLoad(company);
         localCompaniesEl.appendChild(chip);
       });
@@ -2135,36 +2220,54 @@
       }
     };
 
-    const stopServiceBtn = document.getElementById("stopServiceBtn");
-    stopServiceBtn.onclick = async () => {
-      if (!window.confirm("停止服务后，财报下载器将无法继续使用。确定要停止吗？")) return;
-      stopServiceBtn.disabled = true;
-      stopServiceBtn.textContent = "正在停止...";
-      try {
-        const response = await fetch("/api/shutdown", {
-          method: "POST",
-          headers: { "X-Shutdown-Token": SHUTDOWN_TOKEN },
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        document.body.innerHTML = `
-          <main style="max-width:560px;margin:12vh auto;padding:24px;font-family:sans-serif;text-align:center;color:#111827;">
-            <h1>服务已停止</h1>
-            <p>本地服务已关闭。若浏览器未自动关闭此页面，请手动关闭标签页。</p>
-          </main>
-        `;
-        window.close();
-      } catch (e) {
-        stopServiceBtn.disabled = false;
-        stopServiceBtn.textContent = "停止服务并关闭页面";
-        showToast("停止服务失败：" + e, "err");
-      }
-    };
-
     // Init
     initYearSelects();
     renderTypeCards();
     loadLocalCompanies();
-    doSearch();
+    const serviceBtn = document.getElementById('serviceStatusBtn');
+    const serviceText = document.getElementById('serviceStatusText');
+    let isServiceRunning = true;
+    let isShuttingDown = false;
+
+    function setStoppedUI(msg = '服务已停止（可关闭页面）') {
+      isServiceRunning = false;
+      serviceBtn.classList.remove('running');
+      serviceBtn.classList.add('stopped');
+      serviceText.textContent = msg;
+      serviceBtn.title = '后台服务已关闭，下次使用请重新双击 启动财报下载器.bat';
+      serviceBtn.disabled = true;
+      serviceBtn.style.cursor = 'default';
+    }
+
+    // 1. 点击绿色齿轮：彻底停止本地服务
+    serviceBtn.addEventListener('click', async () => {
+      if (!isServiceRunning || isShuttingDown) return;
+      isShuttingDown = true;
+      try {
+        await fetch('/api/service/shutdown', { method: 'POST' });
+        setStoppedUI('服务已停止');
+      } catch (err) {
+        setStoppedUI('服务已停止');
+      }
+    });
+
+    // 2. 叉掉标签页或浏览器时，通知后端（后端会等 5 秒，F5刷新不会误杀）
+    window.addEventListener('beforeunload', () => {
+      if (isServiceRunning) {
+        navigator.sendBeacon('/api/service/page_closed');
+      }
+    });
+
+    // 3. 页面加载时发送一次状态检查（取消后端可能存在的 5 秒关闭倒计时）
+    (async () => {
+      try {
+        const res = await fetch('/api/service/status');
+        if (!res.ok) throw new Error();
+      } catch {
+        setStoppedUI('服务未运行');
+      }
+    })();
+
   </script>
 </body>
 

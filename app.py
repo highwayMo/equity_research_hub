@@ -57,6 +57,25 @@ def format_size(num_bytes: int) -> str:
         return f"{max(1, round(num_bytes / 1024))} KB"
     return f"{num_bytes / (1024 * 1024):.1f} MB"
 
+def detect_market(code: str) -> dict:
+    """
+    统一识别股票所属市场、交易所与板块（已预留美股接口）：
+    - 688 / 689 开头 -> 科创板 (SH / sse / 科创)
+    - 300 / 301 / 302 开头 -> 创业板 (SZ / szse / 创业)
+    - 60 / 90 开头 -> 沪市主板 (SH / sse / 沪)
+    - 00 / 20 开头 -> 深市主板 (SZ / szse / 深)
+    - 纯字母代码（如 NVDA、AAPL）-> 美股预留 (US / us / 美)
+    """
+    raw = str(code).strip().upper()
+    if re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,6}", raw):
+        return {"exchange": "US", "column": "us", "board": "美股", "badge": "美", "market": "US"}
+    if raw.startswith(("688", "689")):
+        return {"exchange": "SH", "column": "sse", "board": "科创板", "badge": "科创", "market": "CN"}
+    if raw.startswith(("300", "301", "302")):
+        return {"exchange": "SZ", "column": "szse", "board": "创业板", "badge": "创业", "market": "CN"}
+    if raw.startswith(("6", "9")):
+        return {"exchange": "SH", "column": "sse", "board": "沪市主板", "badge": "沪", "market": "CN"}
+    return {"exchange": "SZ", "column": "szse", "board": "深市主板", "badge": "深", "market": "CN"}
 
 def detect_report_type(title: str):
     """根据公告标题或本地文件名识别报告类型，注意优先判断半年报避免误判为年报。"""
@@ -356,15 +375,16 @@ def search_stock():
     return jsonify({"matches": matches[:15]})
 
 
-def scan_local_companies(session: requests.Session):
-    """扫描 reports 目录下已存在有效 PDF 的公司列表，并关联巨潮股票元数据。"""
+def scan_local_companies(use_cache_only: bool = True):
+    """快速扫描 reports 目录下已存在有效 PDF 的公司列表，默认不发起网络请求。"""
     root = os.path.abspath(REPORTS_ROOT)
     if not os.path.isdir(root):
         return []
 
     candidates = []
     for entry in sorted(os.listdir(root)):
-        m = re.match(r"^(\d{6})_(.+)$", entry)
+        # 同时兼容 A股(6位数字_名称) 和 预留美股(纯字母代码_名称，如 NVDA_英伟达)
+        m = re.match(r"^(\d{6}|[A-Za-z][A-Za-z0-9.\-]{0,6})_(.+)$", entry)
         if not m:
             continue
         full_dir = os.path.join(root, entry)
@@ -380,25 +400,28 @@ def scan_local_companies(session: requests.Session):
         except OSError:
             continue
         if report_count > 0:
-            candidates.append((m.group(1), m.group(2), report_count))
+            candidates.append((m.group(1).upper(), m.group(2), report_count))
 
     if not candidates:
         return []
 
-    stocks_by_code = {s["code"]: s for s in load_stocks(session) if s.get("code")}
+    stocks_by_code = {s["code"]: s for s in stocks_cache if s.get("code")} if stocks_cache else {}
     companies = []
     for code, folder_name, report_count in candidates:
+        market_info = detect_market(code)
         matched = stocks_by_code.get(code)
-        if matched:
-            companies.append({**matched, "reportCount": report_count})
+        if matched and market_info["market"] == "CN":
+            companies.append({
+                **matched,
+                **market_info,
+                "reportCount": report_count,
+            })
         else:
-            is_sh = code.startswith(("6", "9"))
             companies.append({
                 "code": code,
                 "name": folder_name,
                 "orgId": "",
-                "column": "sse" if is_sh else "szse",
-                "exchange": "SH" if is_sh else "SZ",
+                **market_info,
                 "reportCount": report_count,
             })
     return companies
@@ -406,10 +429,9 @@ def scan_local_companies(session: requests.Session):
 
 @app.route("/api/local_companies")
 def local_companies():
-    session = get_session()
-    companies = scan_local_companies(session)
+    # 启动扫描纯读本地硬盘，秒级响应
+    companies = scan_local_companies(use_cache_only=True)
     return jsonify({"ok": True, "companies": companies})
-
 
 def scan_local_reports(save_dir: str):
     """扫描本地目录中所有有效 PDF（>10KB），解析报告期年份与类型。"""
@@ -509,7 +531,24 @@ def list_reports():
         effective_start = min(start_year, min(local_years))
         effective_end = max(end_year, max(local_years))
 
+    market_info = detect_market(stock["code"])
+    if market_info["market"] == "US":
+        # 未来接入 SEC EDGAR / 美股财报下载逻辑时，只需在这里分发即可
+        return jsonify({
+            "ok": False,
+            "error": "已识别为美股代码，美股财报自动查询接口预留中，目前暂支持本地 PDF 扫描。",
+        }), 501
+
     session = get_session()
+
+    # 懒加载：只有在真正查财报且缺少 orgId 时，才联网拉取一次全市场 JSON 补齐
+    if not stock.get("orgId"):
+        stocks_by_code = {s["code"]: s for s in load_stocks(session) if s.get("code")}
+        matched = stocks_by_code.get(str(stock["code"]))
+        if matched:
+            stock = {**stock, **matched, **market_info}
+        else:
+            return jsonify({"ok": False, "error": f"未在巨潮股票列表中找到代码 {stock['code']}"}), 404
     reports, err = query_cninfo_reports(session, stock, effective_start, effective_end, valid_types)
     if err:
         return jsonify({"ok": False, "error": err}), 500
@@ -692,6 +731,54 @@ def _is_port_open(host: str, port: int) -> bool:
     except OSError:
         return False
 
+shutdown_timer = None
+timer_lock = threading.Lock()
+
+def force_exit():
+    """彻底结束 Flask 进程并释放端口"""
+    if _http_server is not None:
+        _http_server.shutdown()
+    else:
+        os._exit(0)
+
+def cancel_shutdown():
+    global shutdown_timer
+    with timer_lock:
+        if shutdown_timer is not None:
+            shutdown_timer.cancel()
+            shutdown_timer = None
+
+@app.route("/api/service/status", methods=["GET"])
+def service_status():
+    # 页面加载或刷新时，说明用户还在用，取消关机倒计时
+    cancel_shutdown()
+    return jsonify({"running": True})
+
+@app.route("/api/service/heartbeat", methods=["POST"])
+def service_heartbeat():
+    cancel_shutdown()
+    return jsonify({"ok": True})
+
+@app.route("/api/service/shutdown", methods=["POST"])
+def service_shutdown():
+    """点击齿轮按钮：立刻彻底关闭服务"""
+    cancel_shutdown()
+    # 延迟 0.3 秒退出，保证前端能先收到成功的响应并把齿轮变成红色静止
+    t = threading.Timer(0.3, force_exit)
+    t.daemon = True
+    t.start()
+    return jsonify({"running": False, "message": "服务已停止"})
+
+@app.route("/api/service/page_closed", methods=["POST"])
+def service_page_closed():
+    """叉掉网页触发：给 5 秒宽限期，区分是“F5刷新”还是“真的关掉”"""
+    global shutdown_timer
+    cancel_shutdown()
+    with timer_lock:
+        shutdown_timer = threading.Timer(5.0, force_exit)
+        shutdown_timer.daemon = True
+        shutdown_timer.start()
+    return "", 204
 
 if __name__ == "__main__":
     url = "http://127.0.0.1:5000"
@@ -701,7 +788,7 @@ if __name__ == "__main__":
     else:
         print(f"财报下载 Web 工具已启动，正在自动打开浏览器: {url}")
         print("如需关闭程序，请使用主页上的“停止服务并关闭页面”按钮。")
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+        # threading.Timer(0.8, lambda: webbrowser.open(url)).start()
         _http_server = make_server("127.0.0.1", 5000, app, threaded=True)
         try:
             _http_server.serve_forever()

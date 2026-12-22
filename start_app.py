@@ -1,85 +1,58 @@
+import os
+import sys
+import time
 import socket
 import subprocess
-import sys
-import tempfile
-import time
 import webbrowser
-from pathlib import Path
 
+PORT = 5000  # 改成你 app.py 实际使用的端口
+URL = f"http://127.0.0.1:{PORT}"
 
-BASE_DIR = Path(__file__).resolve().parent
-HOST = "127.0.0.1"
-PORT = 5000
-URL = f"http://{HOST}:{PORT}"
-STARTUP_TIMEOUT = 20
-
-
-def _is_port_open(timeout=0.3):
-    try:
-        with socket.create_connection((HOST, PORT), timeout=timeout):
-            return True
-    except OSError:
-        return False
-
-
-def _print_startup_log(path):
-    try:
-        output = path.read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
-        print(f"Could not read startup log: {exc}")
-        return
-    if output:
-        print(output[-12000:])
-    else:
-        print("No startup output was captured.")
-
+def is_port_open(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
 
 def main():
-    if sys.platform != "win32":
-        print("This launcher is intended for Windows.")
-        return 1
-
-    if _is_port_open():
+    # 如果服务已经在运行，直接打开浏览器并退出 CMD
+    if is_port_open(PORT):
         webbrowser.open(URL)
-        return 0
+        sys.exit(0)
 
-    log_path = Path(tempfile.gettempdir()) / "report_downloader_startup.log"
-    creation_flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # 找到 pythonw.exe，确保后台运行不弹新黑框
+    python_dir = os.path.dirname(sys.executable)
+    pythonw = os.path.join(python_dir, "pythonw.exe")
+    exe = pythonw if os.path.exists(pythonw) else sys.executable
+
+    app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+
     try:
-        with log_path.open("w", encoding="utf-8") as log_file:
-            process = subprocess.Popen(
-                [sys.executable, "-u", str(BASE_DIR / "app.py")],
-                cwd=str(BASE_DIR),
-                stdin=subprocess.DEVNULL,
-                stdout=log_file,
-                stderr=subprocess.STDOUT,
-                creationflags=creation_flags,
-            )
+        # 脱离当前 CMD 独立运行后台服务
+        creationflags = 0
+        if os.name == "nt":
+            creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
 
-            deadline = time.monotonic() + STARTUP_TIMEOUT
-            while time.monotonic() < deadline:
-                if _is_port_open():
-                    return 0
-                if process.poll() is not None:
-                    print(f"Server process exited with code {process.returncode}.")
-                    _print_startup_log(log_path)
-                    return 1
-                time.sleep(0.25)
+        subprocess.Popen(
+            [exe, app_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            creationflags=creationflags,
+            close_fds=True,
+        )
+    except Exception as e:
+        print(f"启动后台服务异常: {e}")
+        sys.exit(1)
 
-            print(f"Server did not start within {STARTUP_TIMEOUT} seconds.")
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            _print_startup_log(log_path)
-            return 1
-    except OSError as exc:
-        print(f"Could not start the server: {exc}")
-        return 1
+    # 最多等待 10 秒，检测端口是否成功监听
+    for _ in range(20):
+        if is_port_open(PORT):
+            webbrowser.open(URL)
+            sys.exit(0)  # 成功 -> 通知 .bat 关闭 CMD
+        time.sleep(0.5)
 
+    print(f"启动超时：未在 10 秒内检测到端口 {PORT}。")
+    sys.exit(1)  # 失败 -> 通知 .bat 停住 CMD
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
