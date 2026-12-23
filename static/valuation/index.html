@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+
+<head>
+  <base href="/valuation/">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>个股基本面研究与估值模拟器导航中心</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+</head>
+
+<body
+  class="bg-gradient-to-br from-amber-50/50 via-slate-50 to-orange-50/40 text-slate-800 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200 antialiased flex flex-col">
+
+  <!-- 顶部导航栏 -->
+  <header
+    class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-amber-200/60 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div
+          class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white font-bold shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z">
+            </path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              个股基本面研究与交互估值模型库
+            </h1>
+            <span
+              class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100/80 text-amber-800 border border-amber-300/70 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60">
+              Equity Research Hub
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate hidden md:block">
+            公司盈利拆解 · 护城河成本推演 · 多档PE与双维敏感性热力矩阵集合
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="themeToggleBtn" type="button" onclick="toggleTheme()"
+          class="inline-flex items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+          title="切换亮色/暗色模式">
+          <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2"
+            viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="5"></circle>
+            <path
+              d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42">
+            </path>
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2"
+            viewBox="0 0 24 24">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a href="/downloader"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 dark:text-amber-300 dark:bg-amber-900/30 dark:border-amber-700/50 dark:hover:bg-amber-900/50 transition-colors shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          财报下载
+        </a>
+        <button type="button" onclick="openAddModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"></path>
+          </svg>
+          <span>新增研究公司</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 提示消息横幅 -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+    <div
+      class="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium shadow-lg border border-slate-700">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">操作成功</span>
+    </div>
+  </div>
+
+  <!-- 主体容器 -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1">
+
+    <!-- 顶部概览与检索筛选栏 -->
+    <section
+      class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-2xl border border-amber-200/70 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- 统计指标 -->
+        <div class="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">已收录研究标的</div>
+            <div class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5">
+              <span id="totalCountDisplay">1</span> <span
+                class="text-xs font-sans font-normal text-slate-500">家公司</span>
+            </div>
+          </div>
+          <div class="h-8 w-px bg-amber-200/70 dark:bg-slate-800 hidden sm:block"></div>
+          <div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">覆盖市场</div>
+            <div id="marketSummaryDisplay" class="text-sm font-bold text-slate-800 dark:text-slate-200 mt-1">
+              A股 · 深交所
+            </div>
+          </div>
+          <div class="h-8 w-px bg-amber-200/70 dark:bg-slate-800 hidden sm:block"></div>
+          <div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">最近更新日期</div>
+            <div id="latestDateDisplay" class="text-sm font-mono font-bold text-orange-600 dark:text-amber-400 mt-1">
+              2026-12-09
+            </div>
+          </div>
+        </div>
+
+        <!-- 搜索框与市场筛选 -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none"
+              stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"></path>
+            </svg>
+            <input id="searchInput" type="text" placeholder="搜索代码、名称、民营/行业标签..." oninput="renderCards()"
+              class="w-full sm:w-64 pl-9 pr-3 py-2 rounded-xl text-sm bg-amber-50/50 dark:bg-slate-800 border border-amber-200/80 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20" />
+          </div>
+
+          <div id="marketFilterGroup" class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <button type="button" onclick="setMarketFilter('ALL')" data-filter="ALL"
+              class="filter-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 transition-colors whitespace-nowrap">
+              全部标的
+            </button>
+            <button type="button" onclick="setMarketFilter('A股')" data-filter="A股"
+              class="filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-slate-700 hover:bg-amber-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
+              A股
+            </button>
+            <button type="button" onclick="setMarketFilter('港股')" data-filter="港股"
+              class="filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-slate-700 hover:bg-amber-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
+              港股
+            </button>
+            <button type="button" onclick="setMarketFilter('美股')" data-filter="美股"
+              class="filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-slate-700 hover:bg-amber-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors whitespace-nowrap">
+              美股
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 公司模型标签块列表（对应手绘UI：圆角大卡片 + 左侧公司名代码铭牌块 + 右侧并排Tag徽章） -->
+    <section id="cardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- 由 JS 动态渲染 -->
+    </section>
+
+    <!-- 空状态提示 -->
+    <div id="emptyState"
+      class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
+      <div
+        class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-slate-800 text-amber-500 mx-auto flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"></path>
+        </svg>
+      </div>
+      <h3 class="text-base font-bold text-slate-800 dark:text-slate-200">未找到匹配的个股估值模型</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400">可尝试清空搜索关键词，或点击右上角“新增研究公司”添加新标的</p>
+    </div>
+
+  </main>
+
+  <!-- 新增公司配置生成器弹窗 -->
+  <div id="addCompanyModal"
+    class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div
+      class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">新增研究公司到导航首页</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">填写标的信息后可即时预览卡片，并一键复制代码粘贴至 <code
+              class="font-mono text-orange-600 dark:text-amber-400">js/registry.js</code> 永久保存</p>
+        </div>
+        <button type="button" onclick="closeAddModal()"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">股票代码 *</label>
+            <input id="newCode" type="text" placeholder="例如：601899.SH / 00700.HK / GOOGL"
+              oninput="updateSnippetPreview()"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">公司名称 *</label>
+            <input id="newName" type="text" placeholder="例如：紫金矿业" oninput="updateSnippetPreview()"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">所属市场</label>
+            <input id="newMarket" type="text" placeholder="例如：A股 · 上交所" oninput="updateSnippetPreview()"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">HTML 文件路径 *</label>
+            <input id="newPath" type="text" placeholder="./companies/601899_zijin.html" oninput="updateSnippetPreview()"
+              class="w-full px-3 py-2 rounded-xl text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">右侧并排 Tag 标签（逗号分隔，如：民营, 有色金属,
+              高股息）</label>
+            <input id="newTags" type="text" placeholder="例如：民营, 有色金属, 高股息" oninput="updateSnippetPreview()"
+              class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">核心研究逻辑与模型摘要（可选）</label>
+          <input id="newSummary" type="text" placeholder="例如：140万吨合规电解铝产能 · 90%自备电厂低成本护城河"
+            oninput="updateSnippetPreview()"
+            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-amber-500" />
+        </div>
+
+        <!-- 自动生成的 registry.js 代码片段 -->
+        <div class="pt-2">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">生成的 <code
+                class="font-mono text-orange-600 dark:text-amber-400">js/registry.js</code> 配置项：</span>
+            <button type="button" onclick="copyRegistrySnippet()"
+              class="text-xs font-bold text-orange-600 dark:text-amber-400 hover:underline">
+              复制配置代码
+            </button>
+          </div>
+          <pre id="snippetOutput"
+            class="p-3.5 rounded-xl bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto leading-relaxed"></pre>
+        </div>
+
+        <div
+          class="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" onclick="closeAddModal()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">
+            取消
+          </button>
+          <button type="button" onclick="saveTempCompany()"
+            class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 shadow-sm">
+            添加到当前浏览器预览 & 复制代码
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer
+    class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+    点击任意公司铭牌卡片即可进入对应交互式盈利与估值模拟器
+  </footer>
+
+  <!-- 尝试加载外部注册表数据 -->
+  <script src="./js/registry.js"></script>
+  <script>
+    let currentMarketFilter = 'ALL';
+    const STORAGE_KEY = 'equity_hub_custom_companies_v2';
+
+    // Tag 多彩暖系调色板（自动循环分配颜色，让“民营”、“有色金属”等标签块清晰醒目）
+    const TAG_STYLES = [
+      "bg-amber-100/90 text-amber-800 border-amber-300/80 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700/70",
+      "bg-orange-100/90 text-orange-800 border-orange-300/80 dark:bg-orange-950/70 dark:text-orange-300 dark:border-orange-700/70",
+      "bg-emerald-100/85 text-emerald-800 border-emerald-300/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700/70",
+      "bg-sky-100/85 text-sky-800 border-sky-300/80 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700/70",
+      "bg-rose-100/85 text-rose-800 border-rose-300/80 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700/70"
+    ];
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastMessage');
+      text.textContent = msg;
+      banner.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => banner.classList.add('hidden'), 2800);
+    }
+
+    function toggleTheme() {
+      const htmlEl = document.documentElement;
+      if (htmlEl.classList.contains('dark')) {
+        htmlEl.classList.remove('dark');
+        htmlEl.classList.add('light');
+      } else {
+        htmlEl.classList.remove('light');
+        htmlEl.classList.add('dark');
+      }
+    }
+
+    function getAllCompanies() {
+      const externalList = (Array.isArray(window.COMPANY_REGISTRY) && window.COMPANY_REGISTRY.length > 0)
+        ? window.COMPANY_REGISTRY
+        : FALLBACK_REGISTRY;
+
+      // 完全尊重 registry.js 中的 tags 配置，仅做基础去重
+      const normalizedBase = externalList.map(item => ({
+        ...item,
+        tags: Array.isArray(item.tags) ? Array.from(new Set(item.tags)) : []
+      }));
+
+      let customList = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) customList = JSON.parse(raw);
+      } catch (e) { }
+
+      return [...normalizedBase, ...customList];
+    }
+
+    function setMarketFilter(market) {
+      currentMarketFilter = market;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-filter') === market;
+        btn.className = isSelected
+          ? 'filter-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 transition-colors whitespace-nowrap'
+          : 'filter-btn px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-slate-700 hover:bg-amber-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors whitespace-nowrap';
+      });
+      renderCards();
+    }
+
+    function removeCustomCompany(event, id) {
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const list = JSON.parse(raw).filter(item => item.id !== id);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        renderCards();
+        showToast('已移除本地暂存卡片');
+      } catch (e) { }
+    }
+
+    function renderCards() {
+      const all = getAllCompanies();
+      const keyword = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+
+      // 更新顶部统计
+      document.getElementById('totalCountDisplay').textContent = all.length;
+      const markets = Array.from(new Set(all.map(c => (c.market || '').split('·')[0].trim()).filter(Boolean)));
+      document.getElementById('marketSummaryDisplay').textContent = markets.length > 0 ? markets.join(' / ') : 'A股 · 深交所';
+      const dates = all.map(c => c.updatedAt).filter(Boolean).sort().reverse();
+      document.getElementById('latestDateDisplay').textContent = dates[0] || '2026-12-09';
+
+      const filtered = all.filter(item => {
+        const matchMarket = currentMarketFilter === 'ALL'
+          || (item.market || '').includes(currentMarketFilter)
+          || (item.sector || '').includes(currentMarketFilter);
+        if (!matchMarket) return false;
+        if (!keyword) return true;
+        const haystack = [
+          item.code, item.name, item.market, item.sector, item.summary,
+          ...(item.tags || [])
+        ].join(' ').toLowerCase();
+        return haystack.includes(keyword);
+      });
+
+      const grid = document.getElementById('cardsGrid');
+      const empty = document.getElementById('emptyState');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = filtered.map(company => {
+        const tags = Array.isArray(company.tags) && company.tags.length > 0
+          ? company.tags
+          : [company.sector || '基本面研究'];
+
+        // 右侧并排 Tag 胶囊块（对应草图中的“民营”、“有色金属”）
+        const tagsHtml = tags.map((tag, idx) => {
+          const styleCls = TAG_STYLES[idx % TAG_STYLES.length];
+          return `
+            <span class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border shadow-2xs transition-transform group-hover:-translate-y-0.5 ${styleCls}">
+              ${tag}
+            </span>
+          `;
+        }).join('');
+
+        const deleteBtn = company.isTemp
+          ? `<button type="button" onclick="removeCustomCompany(event, '${company.id}')" class="text-xs text-rose-500 hover:underline ml-2">移除</button>`
+          : '';
+
+        return `
+          <a href="${company.path}" class="group block bg-gradient-to-br from-white via-amber-50/35 to-orange-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/80 rounded-3xl border-2 border-amber-200/80 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500/70 shadow-sm hover:shadow-lg transition-all duration-200 p-5 sm:p-6">
+            
+            <!-- 主体横排区：严格还原手绘草图结构 [公司名称 股票代码铭牌块] + [并排Tag标签块] -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+              
+              <!-- 左侧突出矩形铭牌块：公司名称 + 股票代码 -->
+              <div class="inline-flex items-center gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-slate-950 border-2 border-slate-800/85 dark:border-slate-600 shadow-xs group-hover:border-amber-600 dark:group-hover:border-amber-400 transition-colors">
+                <span class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  ${company.name}
+                </span>
+                <span class="font-mono text-sm sm:text-base font-bold px-2 py-0.5 rounded-lg bg-amber-100/80 text-amber-900 dark:bg-amber-900/50 dark:text-amber-300">
+                  ${company.code}
+                </span>
+              </div>
+
+              <!-- 右侧并排圆角 Tag 块 -->
+              <div class="flex flex-wrap items-center gap-2.5">
+                ${tagsHtml}
+              </div>
+
+            </div>
+
+            <!-- 底部简要说明与进入箭头 -->
+            <div class="mt-4 pt-3 border-t border-amber-200/60 dark:border-slate-800/80 flex items-center justify-between gap-3">
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                ${company.summary || `${company.market || 'A股'} · 点击进入盈利与PE估值交互模拟器`}
+              </p>
+              <div class="flex items-center gap-1 text-xs font-bold text-orange-600 dark:text-amber-400 shrink-0">
+                <span>进入测算</span>
+                <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"></path>
+                </svg>
+                ${deleteBtn}
+              </div>
+            </div>
+
+          </a>
+        `;
+      }).join('');
+    }
+
+    function openAddModal() {
+      document.getElementById('addCompanyModal').classList.remove('hidden');
+      updateSnippetPreview();
+    }
+
+    function closeAddModal() {
+      document.getElementById('addCompanyModal').classList.add('hidden');
+    }
+
+    function buildEntryObject() {
+      const code = (document.getElementById('newCode').value || '601899.SH').trim();
+      const name = (document.getElementById('newName').value || '紫金矿业').trim();
+      const market = (document.getElementById('newMarket').value || 'A股 · 上交所').trim();
+      const path = (document.getElementById('newPath').value || './companies/601899_zijin.html').trim();
+      const summary = (document.getElementById('newSummary').value || '核心盈利驱动拆解与多档PE估值敏感性测算模型').trim();
+      const tagsRaw = (document.getElementById('newTags').value || '民营, 有色金属').trim();
+      const tags = tagsRaw.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const today = new Date().toISOString().slice(0, 10);
+
+      return {
+        id: code.replace(/[^a-zA-Z0-9]/g, '') + '_' + Date.now().toString().slice(-4),
+        code,
+        name,
+        market,
+        sector: tags[1] || tags[0] || '核心行业',
+        path,
+        summary,
+        tags,
+        updatedAt: today
+      };
+    }
+
+    function updateSnippetPreview() {
+      const obj = buildEntryObject();
+      const codeStr = ',\n' + JSON.stringify(obj, null, 2);
+      document.getElementById('snippetOutput').textContent = codeStr;
+    }
+
+    function copyRegistrySnippet() {
+      const text = document.getElementById('snippetOutput').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('已复制配置代码，粘贴到 js/registry.js 即可永久生效');
+      }).catch(() => {
+        showToast('请手动全选下方代码块复制');
+      });
+    }
+
+    function saveTempCompany() {
+      const obj = buildEntryObject();
+      obj.isTemp = true;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        list.push(obj);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (e) { }
+      copyRegistrySnippet();
+      renderCards();
+      closeAddModal();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCards();
+    });
+  </script>
+</body>
+</html>

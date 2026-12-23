@@ -1,4 +1,5 @@
 import os
+from pydoc import html
 import re
 import secrets
 import time
@@ -10,7 +11,7 @@ import threading
 import webbrowser
 from datetime import datetime
 import requests
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory
 from werkzeug.serving import make_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -329,17 +330,24 @@ def download_one_file(session: requests.Session, url: str, save_dir: str, filena
             "msg": str(e),
         }
 
+def _inject_service_widget(html: str) -> str:
+    """在 HTML 页面中注入右上角齿轮服务状态组件（仅注入一次）"""
+    tag = '<script src="/static/js/service_widget.js"></script>'
+    if 'src="/static/js/service_widget.js"' in html:
+        return html
+    if "</body>" in html:
+        return html.replace("</body>", f"  {tag}\n</body>", 1)
+    return html + f"\n{tag}"
+
+VALUATION_DIR = os.path.join(BASE_DIR, "static", "valuation")
+
 
 @app.route("/")
 def index():
-    max_year = max(datetime.now().year, 2026)
-    return render_template(
-        "index.html",
-        max_year=max_year,
-        default_start=max(2015, max_year - 4),
-        default_end=max_year,
-        shutdown_token=_shutdown_token,
-    )
+    """首页：估值模型中心（自动注入右上角齿轮）"""
+    index_path = os.path.join(VALUATION_DIR, "index.html")
+    with open(index_path, "r", encoding="utf-8") as f:
+        return _inject_service_widget(f.read())
 
 
 @app.route("/api/shutdown", methods=["POST"])
@@ -780,6 +788,33 @@ def service_page_closed():
         shutdown_timer.start()
     return "", 204
 
+VALUATION_DIR = os.path.join(BASE_DIR, "static", "valuation")
+
+
+@app.route("/valuation/<path:filename>")
+def valuation_assets(filename):
+    """托管估值模型的公司子页面、js 和图标：对 .html 自动注入右上角齿轮"""
+    if filename.lower().endswith(".html"):
+        full_path = os.path.join(VALUATION_DIR, filename)
+        if os.path.isfile(full_path):
+            with open(full_path, "r", encoding="utf-8") as f:
+                return _inject_service_widget(f.read())
+    return send_from_directory(VALUATION_DIR, filename)
+
+
+@app.route("/downloader")
+def downloader_page():
+    max_year = max(datetime.now().year, 2026)
+    html = render_template(
+        "downloader.html",
+        max_year=max_year,
+        default_start=max(2015, max_year - 4),
+        default_end=max_year,
+        shutdown_token=_shutdown_token,
+    )
+    return _inject_service_widget(html)
+
+
 if __name__ == "__main__":
     url = "http://127.0.0.1:5000"
     if _is_port_open("127.0.0.1", 5000):
@@ -794,3 +829,4 @@ if __name__ == "__main__":
             _http_server.serve_forever()
         finally:
             _http_server.server_close()
+
