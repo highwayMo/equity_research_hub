@@ -194,7 +194,7 @@
         <div>
           <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">新增研究公司到导航首页</h3>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">填写标的信息后可即时预览卡片，并一键复制代码粘贴至 <code
-              class="font-mono text-orange-600 dark:text-amber-400">js/registry.js</code> 永久保存</p>
+              class="font-mono text-orange-600 dark:text-amber-400">static/valuation/js/registry.js</code> 永久保存</p>
         </div>
         <button type="button" onclick="closeAddModal()"
           class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -246,7 +246,7 @@
         <div class="pt-2">
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-xs font-bold text-slate-700 dark:text-slate-300">生成的 <code
-                class="font-mono text-orange-600 dark:text-amber-400">js/registry.js</code> 配置项：</span>
+                class="font-mono text-orange-600 dark:text-amber-400">static/valuation/js/registry.js</code> 配置项：</span>
             <button type="button" onclick="copyRegistrySnippet()"
               class="text-xs font-bold text-orange-600 dark:text-amber-400 hover:underline">
               复制配置代码
@@ -315,7 +315,7 @@
     function getAllCompanies() {
       const externalList = (Array.isArray(window.COMPANY_REGISTRY) && window.COMPANY_REGISTRY.length > 0)
         ? window.COMPANY_REGISTRY
-        : FALLBACK_REGISTRY;
+        : [];
 
       // 完全尊重 registry.js 中的 tags 配置，仅做基础去重
       const normalizedBase = externalList.map(item => ({
@@ -478,8 +478,14 @@
         sector: tags[1] || tags[0] || '核心行业',
         path,
         summary,
+        highlights: [
+          { label: '核心看点', value: '待补充' },
+          { label: '估值方法', value: 'PE / 股息率' },
+          { label: '模型版本', value: 'v1.0' }
+        ],
         tags,
-        updatedAt: today
+        updatedAt: today,
+        status: '研究中'
       };
     }
 
@@ -492,7 +498,7 @@
     function copyRegistrySnippet() {
       const text = document.getElementById('snippetOutput').textContent;
       navigator.clipboard.writeText(text).then(() => {
-        showToast('已复制配置代码，粘贴到 js/registry.js 即可永久生效');
+        showToast('已复制配置代码，粘贴到 static/valuation/js/registry.js 即可永久生效');
       }).catch(() => {
         showToast('请手动全选下方代码块复制');
       });

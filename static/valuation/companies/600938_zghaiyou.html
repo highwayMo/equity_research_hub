@@ -1771,7 +1771,10 @@
           inp.setAttribute('value', inp.value);
         });
 
-        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('#globalServiceStatusBtn, #globalServiceWidgetStyle, script[src*="service_widget.js"]').forEach(el => el.remove());
+
+        const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
         const isInToyWebView = Boolean(window.toy);
         const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);

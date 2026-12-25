@@ -3,6 +3,7 @@
 
   // 1. 注入全局右上角悬浮样式（不依赖任何 Tailwind 或页面原有 CSS）
   const style = document.createElement("style");
+  style.id = "globalServiceWidgetStyle";
   style.textContent = `
     .global-service-btn {
       position: fixed;
@@ -55,6 +56,20 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
+    /* 中等屏宽下为顶部导航栏右侧预留安全间距，避免悬浮按钮遮挡操作按钮 */
+    @media (min-width: 641px) and (max-width: 1600px) {
+      body > header > div {
+        padding-right: max(2rem, calc(156px - max(0px, (100vw - 1280px) / 2))) !important;
+      }
+    }
+    /* 窄屏下自动移至右下角，避免挤压顶部标题与按钮 */
+    @media (max-width: 640px) {
+      .global-service-btn {
+        top: auto;
+        bottom: 16px;
+        right: 16px;
+      }
+    }
   `;
   document.head.appendChild(style);
 
@@ -75,9 +90,19 @@
   const textEl = document.getElementById("globalServiceStatusText");
   let isRunning = true;
   let isShuttingDown = false;
+  let heartbeatTimer = null;
+  let heartbeatFailures = 0;
+
+  function stopHeartbeat() {
+    if (heartbeatTimer !== null) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
 
   function setStoppedUI(msg = "服务已停止") {
     isRunning = false;
+    stopHeartbeat();
     btn.classList.remove("running");
     btn.classList.add("stopped");
     textEl.textContent = msg;
@@ -85,25 +110,49 @@
     btn.disabled = true;
   }
 
+  function startHeartbeat() {
+    stopHeartbeat();
+    // 每 2.5 秒发送一次心跳：多标签页场景下关闭其中一个标签页时，其余标签页会自动取消 5 秒关机倒计时
+    heartbeatTimer = setInterval(() => {
+      if (!isRunning || isShuttingDown) return;
+      fetch("/api/service/heartbeat", { method: "POST" })
+        .then(res => {
+          if (!res.ok) throw new Error();
+          heartbeatFailures = 0;
+        })
+        .catch(() => {
+          heartbeatFailures += 1;
+          if (heartbeatFailures >= 2 && isRunning) {
+            setStoppedUI("服务已停止");
+          }
+        });
+    }, 2500);
+  }
+
   // 点击齿轮：立刻关闭后台服务
   btn.addEventListener("click", async () => {
     if (!isRunning || isShuttingDown) return;
     isShuttingDown = true;
+    stopHeartbeat();
     try {
       await fetch("/api/service/shutdown", { method: "POST" });
     } catch {}
     setStoppedUI("服务已停止");
   });
 
-  // 叉掉网页或跳转前通知后端（跳转新页面/F5刷新会立刻发 /status 取消 5 秒关机）
+  // 叉掉网页或跳转前通知后端（跳转新页面/F5刷新或仍有其他标签页打开时，会通过 /status 或心跳取消 5 秒关机）
   window.addEventListener("beforeunload", () => {
-    if (isRunning) {
+    stopHeartbeat();
+    if (isRunning && !isShuttingDown) {
       navigator.sendBeacon("/api/service/page_closed");
     }
   });
 
   // 页面加载时确认服务状态，并取消上一页跳转时触发的 5 秒关闭倒计时
   fetch("/api/service/status")
-    .then(res => { if (!res.ok) throw new Error(); })
+    .then(res => {
+      if (!res.ok) throw new Error();
+      startHeartbeat();
+    })
     .catch(() => setStoppedUI("服务未运行"));
 })();
