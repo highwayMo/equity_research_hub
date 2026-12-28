@@ -35,7 +35,8 @@
     termGrowth: 2.0,
     years: 5,
     netDebt: 50.0,
-    activeTab: 'pe'
+    activeTab: 'pe',
+    reverseTarget: 'g'
   };
 
   const VAR_CONFIG = {
@@ -144,6 +145,26 @@
       zh: '终值首年自由现金流（FCFFₙ₊₁）',
       meaning: '显性预测期结束后的第 1 年（第 n+1 年）预计自由现金流，用于永续增长模型计算公司终值。',
       tip: '计算：FCFF₀ × (1 + g)ⁿ × (1 + g∞)。'
+    },
+    '市场EV': {
+      zh: '市场隐含企业价值（Market EV）',
+      meaning: '当前二级市场给整家企业（含股东权益与净债权）的实时总定价，是反向 DCF 求解的等式基准。',
+      tip: '公式：市场 EV = 参考现价 × 总股本 + 净债务（净现金公司净债务为负）。'
+    },
+    '隐含增速 g*': {
+      zh: '市场隐含显性期增速（g*）',
+      meaning: '在固定 WACC、永续增长率 g∞ 与基期 FCFF₀ 的前提下，要支撑当前股价，公司未来 n 年自由现金流必须达到的年化复合增速。',
+      tip: '判断：若 g* 明显低于你认为公司能做到的真实增速，说明当前股价定价偏保守、存在预期差。'
+    },
+    '隐含 WACC*': {
+      zh: '市场隐含预期回报率（IRR / WACC*）',
+      meaning: '在固定未来增速 g 与永续增长率 g∞ 的前提下，按当前股价买入并长期持有，对应的隐含年化折现回报率。',
+      tip: '判断：隐含 WACC* 越高，说明以现价买入的预期年化回报越厚、安全边际越充足。'
+    },
+    '隐含 FCFF₀*': {
+      zh: '市场隐含基期自由现金流（FCFF₀*）',
+      meaning: '在固定 WACC、g 与 g∞ 假设下，当前股价相当于市场按多少亿元的基期自由现金流在给公司估值。',
+      tip: '对比：将其与你测算的模型 FCFF₀ 对比，若隐含值远低于实际可赚现金流，说明估值具吸引力。'
     }
   };
 
@@ -396,17 +417,21 @@
           <input id="payoutRatioInput" type="number" value="${baseDefaults.payoutRatio}" />
         </div>
 
-        <!-- 等高双页签「公式即界面」估值卡片（左侧公式交互区 + 右侧固定参数释义面板） -->
+        <!-- 等高三页签「公式即界面」估值卡片（左侧公式交互区 + 右侧固定参数释义面板） -->
         <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 flex flex-col gap-3.5 formula-card-locked">
           <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl inline-grid grid-cols-2 gap-1 text-xs font-semibold">
+            <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl inline-grid grid-cols-3 gap-1 text-xs font-semibold">
               <button type="button" data-val-tab="pe"
-                class="py-1.5 px-4 rounded-lg cursor-pointer transition bg-white dark:bg-slate-900 text-indigo-600 shadow-sm">
+                class="py-1.5 px-3.5 sm:px-4 rounded-lg cursor-pointer transition bg-white dark:bg-slate-900 text-indigo-600 shadow-sm whitespace-nowrap">
                 净利润估值法 (PE)
               </button>
               <button type="button" data-val-tab="dcf"
-                class="py-1.5 px-4 rounded-lg cursor-pointer transition text-slate-500 dark:text-slate-400 hover:opacity-80">
+                class="py-1.5 px-3.5 sm:px-4 rounded-lg cursor-pointer transition text-slate-500 dark:text-slate-400 hover:opacity-80 whitespace-nowrap">
                 自由现金流折现 (DCF)
+              </button>
+              <button type="button" data-val-tab="rdcf"
+                class="py-1.5 px-3.5 sm:px-4 rounded-lg cursor-pointer transition text-slate-500 dark:text-slate-400 hover:opacity-80 whitespace-nowrap">
+                反向 DCF (现价反推)
               </button>
             </div>
 
@@ -427,7 +452,13 @@
         <div id="crossCheckBar"
           class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-sm text-xs"></div>
 
-        <!-- DCF 专属可视化面板（切到 DCF 页签时展开） -->
+        <!-- 反向 DCF 三视角诊断卡片（切到反向 DCF 页签时展开） -->
+        <section id="reverseDcfSection"
+          class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-violet-200/80 dark:border-violet-800/60 shadow-sm p-5 sm:p-6">
+          <div id="reverseDcfCard" class="space-y-3.5"></div>
+        </section>
+
+        <!-- 正向 DCF 专属可视化面板（切到正向 DCF 页签时展开） -->
         <section id="dcfVisualPanel"
           class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 shadow-sm p-5 sm:p-6 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -437,10 +468,6 @@
             </div>
             <span class="text-xs font-mono text-slate-500 dark:text-slate-400">基于上方共享净利润假设实时重算</span>
           </div>
-
-          <!-- 反向 DCF：根据当前股价反推市场隐含预期 -->
-          <div id="reverseDcfCard"
-            class="rounded-xl p-4 sm:p-5 bg-gradient-to-br from-amber-50/70 via-white to-indigo-50/50 dark:from-amber-950/25 dark:via-slate-900 dark:to-indigo-950/25 border border-amber-200/80 dark:border-amber-800/60 space-y-3.5"></div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
@@ -651,7 +678,7 @@
 
     function getInspectorValueText(spec) {
       if (!spec || !lastRenderContext) return '';
-      const { val, dcf } = lastRenderContext;
+      const { val, dcf, rev } = lastRenderContext;
       if (spec.kind === 'var') {
         const raw = getFormulaVarValue(spec.key);
         return `${formatChipValue(spec.key, raw)}${spec.unit || ''}`;
@@ -661,6 +688,19 @@
       if (spec.key === 'EPS') return `${fmtFixed(val.eps, 2)} 元`;
       if (spec.key === 'FCFF₀') return `${fmtFixed(dcf.fcff0, 1)} 亿`;
       if (spec.key === 'FCFFₙ₊₁') return `${fmtFixed(dcf.cfN1, 1)} 亿`;
+      if (spec.key === '市场EV' && rev) return `${fmtFixed(rev.marketEv, 1)} 亿`;
+      if (spec.key === '隐含增速 g*' && rev) {
+        if (!rev.valid) return '无法求解';
+        return rev.impliedGrowthStatus === 'low' ? '< -50%' : rev.impliedGrowthStatus === 'high' ? '> +150%' : `${rev.impliedGrowthPct >= 0 ? '+' : ''}${fmtFixed(rev.impliedGrowthPct, 2)}%`;
+      }
+      if (spec.key === '隐含 WACC*' && rev) {
+        if (!rev.valid) return '无法求解';
+        return rev.impliedWaccStatus === 'low' ? `< ${fmtFixed(rev.impliedWaccPct, 2)}%` : rev.impliedWaccStatus === 'high' ? '> 60%' : `${fmtFixed(rev.impliedWaccPct, 2)}%`;
+      }
+      if (spec.key === '隐含 FCFF₀*' && rev) {
+        if (!rev.valid || rev.impliedFcff0 === null) return '无法求解';
+        return `${fmtFixed(rev.impliedFcff0, 1)} 亿 (${fmtFixed(rev.fcff0RatioPct, 1)}%)`;
+      }
       return '';
     }
 
@@ -679,10 +719,13 @@
       if (!inspectorEl) return;
 
       if (!activeInspector) {
-        const isDcf = formulaState.activeTab === 'dcf';
-        const modelBrief = isDcf
+        const tab = formulaState.activeTab;
+        const modelLabel = tab === 'dcf' ? '正向 DCF 逻辑：' : tab === 'rdcf' ? '反向 DCF 逻辑：' : 'PE 估值逻辑：';
+        const modelBrief = tab === 'dcf'
           ? '通过预测未来 n 年自由现金流（FCFF）与永续终值，按 WACC 折现得到企业价值 EV，扣减净债务后除以总股本即得每股内在价值。'
-          : '用上方经营假设测算出的预测归母净利润乘以目标市盈率 PE 得到目标市值，再结合安全边际与股息支付率评估目标股价与股息回报。';
+          : tab === 'rdcf'
+            ? '以当前股价算出市场隐含 EV，倒推现价隐含的未来增速 g*、预期回报率 WACC* 或基期现金流 FCFF₀*，直接检验市场定价是否苛刻。'
+            : '用上方经营假设测算出的预测归母净利润乘以目标市盈率 PE 得到目标市值，再结合安全边际与股息支付率评估目标股价与股息回报。';
 
         inspectorEl.innerHTML = `
           <div class="space-y-3">
@@ -712,7 +755,7 @@
             </div>
 
             <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-700/70 text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              <span class="font-semibold text-slate-700 dark:text-slate-200">${isDcf ? 'DCF 模型逻辑：' : 'PE 估值逻辑：'}</span>${modelBrief}
+              <span class="font-semibold text-slate-700 dark:text-slate-200">${modelLabel}</span>${modelBrief}
             </div>
           </div>
 
@@ -813,7 +856,9 @@
       Object.keys(dcfDefaults).forEach(k => {
         if (parsed[k] === undefined || parsed[k] === null || parsed[k] === '') return;
         if (k === 'activeTab') {
-          formulaState[k] = parsed[k] === 'dcf' ? 'dcf' : 'pe';
+          formulaState[k] = (parsed[k] === 'dcf' || parsed[k] === 'rdcf') ? parsed[k] : 'pe';
+        } else if (k === 'reverseTarget') {
+          formulaState[k] = (parsed[k] === 'wacc' || parsed[k] === 'fcff0') ? parsed[k] : 'g';
         } else {
           const num = Number(parsed[k]);
           if (Number.isFinite(num)) formulaState[k] = num;
@@ -1131,16 +1176,184 @@
       const body = document.getElementById('formulaBody');
       if (!body) return;
 
+      const rev = computeReverseDcfMetrics(base, val.netProfit, dcf);
+
       document.querySelectorAll('[data-val-tab]').forEach(btn => {
         const active = btn.dataset.valTab === formulaState.activeTab;
-        const tone = btn.dataset.valTab === 'pe' ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-600 dark:text-amber-400';
-        btn.className = `py-1.5 px-4 rounded-lg cursor-pointer transition ${active ? `bg-white dark:bg-slate-900 shadow-sm ${tone}` : 'text-slate-500 dark:text-slate-400 hover:opacity-80'}`;
+        const tone = btn.dataset.valTab === 'pe'
+          ? 'text-indigo-600 dark:text-indigo-400'
+          : btn.dataset.valTab === 'dcf'
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-violet-600 dark:text-violet-400';
+        btn.className = `py-1.5 px-3.5 sm:px-4 rounded-lg cursor-pointer transition whitespace-nowrap ${active ? `bg-white dark:bg-slate-900 shadow-sm ${tone}` : 'text-slate-500 dark:text-slate-400 hover:opacity-80'}`;
       });
 
       const safePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
       const divAmount = Math.max(0, val.netProfit * (base.payoutRatio / 100));
 
-      if (formulaState.activeTab === 'dcf') {
+      if (formulaState.activeTab === 'rdcf') {
+        const target = formulaState.reverseTarget || 'g';
+        const gText = !rev.valid ? 'N/A' : (rev.impliedGrowthStatus === 'low' ? '< -50%' : rev.impliedGrowthStatus === 'high' ? '> +150%' : `${rev.impliedGrowthPct >= 0 ? '+' : ''}${fmtFixed(rev.impliedGrowthPct, 2)}%`);
+        const wText = !rev.valid ? 'N/A' : (rev.impliedWaccStatus === 'low' ? `< ${fmtFixed(rev.impliedWaccPct, 2)}%` : rev.impliedWaccStatus === 'high' ? '> 60%' : `${fmtFixed(rev.impliedWaccPct, 2)}%`);
+        const fText = (!rev.valid || rev.impliedFcff0 === null) ? 'N/A' : `${fmtFixed(rev.impliedFcff0, 1)}亿`;
+
+        const unknownChip = (glossaryKey, label, text) => `
+          <span data-derived="${glossaryKey}" class="inline-flex flex-col items-center px-3 py-1 rounded-xl border-2 border-violet-400 dark:border-violet-500 bg-violet-50 dark:bg-violet-950/60 align-middle cursor-help shadow-2xs">
+            <span class="text-[10px] text-violet-700 dark:text-violet-300 font-bold leading-tight">${label}</span>
+            <span class="font-mono text-[14px] font-extrabold text-violet-700 dark:text-violet-200 leading-tight mt-0.5">${text}</span>
+          </span>
+        `;
+
+        const rhsEquationHtml = target === 'g'
+          ? `
+            <span class="math-op" style="font-size:18px;">[</span>
+            <span class="inline-flex flex-col items-center gap-1">
+              <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+              <span class="frac">
+                <span class="frac-num">
+                  ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
+                  <span class="math-op">× (1+</span>
+                  ${unknownChip('隐含增速 g*', '反推 g*', gText)}
+                  <span class="math-op">)ᵗ</span>
+                </span>
+                <span class="frac-den">
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
+                  ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                </span>
+              </span>
+            </span>
+            <span class="math-op">+</span>
+            <span class="frac">
+              <span class="frac-num">
+                <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
+                ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+              </span>
+              <span class="frac-den">
+                ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                <span class="math-op">−</span>
+                ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+              </span>
+            </span>
+            <span class="math-op" style="font-size:18px;">]</span>
+          `
+          : target === 'wacc'
+            ? `
+              <span class="math-op" style="font-size:18px;">[</span>
+              <span class="inline-flex flex-col items-center gap-1">
+                <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+                <span class="frac">
+                  <span class="frac-num">
+                    ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
+                    <span class="math-op">×</span>
+                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                  </span>
+                  <span class="frac-den">
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
+                    ${unknownChip('隐含 WACC*', '反推 WACC*', wText)}
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                  </span>
+                </span>
+              </span>
+              <span class="math-op">+</span>
+              <span class="frac">
+                <span class="frac-num">
+                  <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
+                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                </span>
+                <span class="frac-den">
+                  <span class="font-mono text-xs font-bold text-violet-600 dark:text-violet-400">WACC*</span>
+                  <span class="math-op">−</span>
+                  ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                </span>
+              </span>
+              <span class="math-op" style="font-size:18px;">]</span>
+            `
+            : `
+              <span class="math-op" style="font-size:18px;">[</span>
+              <span class="inline-flex flex-col items-center gap-1">
+                <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+                <span class="frac">
+                  <span class="frac-num">
+                    ${unknownChip('隐含 FCFF₀*', '反推 FCFF₀*', fText)}
+                    <span class="math-op">×</span>
+                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                  </span>
+                  <span class="frac-den">
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
+                    ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                  </span>
+                </span>
+              </span>
+              <span class="math-op">+</span>
+              <span class="frac">
+                <span class="frac-num">
+                  <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
+                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                </span>
+                <span class="frac-den">
+                  ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                  <span class="math-op">−</span>
+                  ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                </span>
+              </span>
+              <span class="math-op" style="font-size:18px;">]</span>
+            `;
+
+        const pillCls = active => active
+          ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-600 text-white shadow-2xs cursor-pointer transition'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-violet-400 cursor-pointer transition';
+
+        body.innerHTML = `
+          <div class="flex-1 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-4 flex flex-col items-center justify-center gap-4 formula-box-clean">
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">反推目标：</span>
+              <button type="button" data-rev-target="g" class="${pillCls(target === 'g')}">隐含增速 g*</button>
+              <button type="button" data-rev-target="wacc" class="${pillCls(target === 'wacc')}">隐含回报率 WACC*</button>
+              <button type="button" data-rev-target="fcff0" class="${pillCls(target === 'fcff0')}">隐含基期 FCFF₀*</button>
+            </div>
+
+            <!-- 行 1：市场现价定价等式 -->
+            <div class="math-eq text-slate-900 dark:text-white">
+              <span class="text-xs font-bold text-slate-500 dark:text-slate-400">市场定价</span>
+              ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.6)}
+              <span class="math-op">×</span>
+              ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+              <span class="math-op">+</span>
+              ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
+              <span class="math-op">=</span>
+              ${derivedChipHtml('市场EV', fmtFixed(rev.marketEv, 1) + '亿')}
+            </div>
+
+            <!-- 行 2：反向折现求解等式 -->
+            <div class="math-eq text-slate-900 dark:text-white pt-3.5 border-t border-slate-200 dark:border-slate-700 w-full justify-center">
+              ${derivedChipHtml('市场EV', fmtFixed(rev.marketEv, 1) + '亿')}
+              <span class="math-op font-bold text-violet-600 dark:text-violet-400">≡</span>
+              ${rhsEquationHtml}
+            </div>
+
+            ${!rev.valid ? `<div class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-1.5">${rev.invalidReason}</div>` : ''}
+          </div>
+          <div class="formula-breakdown-bar rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-500 dark:text-slate-400 font-semibold">基期 FCFF₀ 公式：</span>
+              ${derivedChipHtml('归母净利', fmtFixed(val.netProfit, 1) + '亿')}
+              <span class="math-op">+</span>
+              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.5, '亿', 'emerald', 3.8)}
+              <span class="math-op">−</span>
+              ${varChipHtml('capex', 'CapEx', formulaState.capex, 1, '亿', 'emerald', 3.8)}
+              <span class="math-op">−</span>
+              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.5, '亿', 'emerald', 3.4)}
+              <span class="math-op">=</span>
+              <span class="font-mono font-extrabold text-amber-600 dark:text-amber-400">${fmtFixed(dcf.fcff0, 1)} 亿</span>
+            </div>
+            <div class="font-mono text-slate-500 dark:text-slate-400">
+              g* <strong class="text-violet-600 dark:text-violet-400">${gText}</strong> · WACC* <strong class="text-amber-600 dark:text-amber-400">${wText}</strong> · FCFF₀* <strong class="text-blue-600 dark:text-blue-400">${fText}</strong>
+            </div>
+          </div>
+        `;
+      } else if (formulaState.activeTab === 'dcf') {
         const termWarn = formulaState.termGrowth >= formulaState.wacc - 0.5;
         const equalGrowthHint = !termWarn && Math.abs(formulaState.fcfGrowth - formulaState.termGrowth) < 0.001;
         body.innerHTML = `
@@ -1321,8 +1534,16 @@
       });
       lastBumpedVar = null;
 
+      body.querySelectorAll('[data-rev-target]').forEach(btn => {
+        btn.onclick = () => {
+          formulaState.reverseTarget = btn.dataset.revTarget;
+          activeInspector = null;
+          recalculate();
+        };
+      });
+
       // 同步更新右侧固定说明面板（保持当前已查看的参数释义及其实时取值）
-      lastRenderContext = { base, val, dcf };
+      lastRenderContext = { base, val, dcf, rev };
       renderInspectorPanel();
 
       // 双法交叉验证条
@@ -1341,7 +1562,16 @@
         `;
       }
 
-      // DCF 专属可视化面板
+      // 反向 DCF 专属三视角诊断区（切到 rdcf 页签时展开）
+      const revSection = document.getElementById('reverseDcfSection');
+      if (revSection) {
+        revSection.classList.toggle('hidden', formulaState.activeTab !== 'rdcf');
+        if (formulaState.activeTab === 'rdcf') {
+          renderReverseDcfCard(base, val.netProfit, dcf);
+        }
+      }
+
+      // 正向 DCF 专属可视化面板（切到 dcf 页签时展开）
       const dcfPanel = document.getElementById('dcfVisualPanel');
       if (dcfPanel) {
         dcfPanel.classList.toggle('hidden', formulaState.activeTab !== 'dcf');
@@ -1475,7 +1705,6 @@
     }
 
     function renderDcfVisuals(base, netProfit, dcf) {
-      renderReverseDcfCard(base, netProfit, dcf);
       const barEl = document.getElementById('dcfBarChart');
       const bridgeEl = document.getElementById('dcfEvBridge');
       const tblEl = document.getElementById('dcfSensitivityTable');
@@ -2303,7 +2532,8 @@
     document.querySelectorAll('[data-val-tab]').forEach(btn => {
       btn.onclick = () => {
         activeInspector = null;
-        formulaState.activeTab = btn.dataset.valTab === 'dcf' ? 'dcf' : 'pe';
+        const t = btn.dataset.valTab;
+        formulaState.activeTab = (t === 'dcf' || t === 'rdcf') ? t : 'pe';
         recalculate();
       };
     });
