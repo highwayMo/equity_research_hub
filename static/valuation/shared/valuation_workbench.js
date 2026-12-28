@@ -1,0 +1,2187 @@
+/**
+ * Equity Research Hub — 个股估值工作台公共引擎 (ValuationWorkbench)
+ *
+ * 职责划分：
+ * - 公共引擎统一接管：顶部导航、东方财富 F10 快捷栏、暗色切换、离线独立 HTML 导出、
+ *   PE / DCF 等高公式即界面工作台 + 滚轮选数器 + 防遮挡悬浮说明、DCF 可视化面板、
+ *   核心测算结果看板（含 2 个公司自定义 KPI 插槽）、股息率-股价曲线图、
+ *   盈利拆解瀑布图（6 步卡片 + 总额瀑布）、多档 PE 估值对照表（估值区间参考可配置）、
+ *   股价与 PE 双维敏感性热力矩阵（行轴可配置）。
+ * - 各公司页面仅需自定义：基础元信息、模块 01 核心经营参数区、computeEarnings(baseParams) 盈利计算逻辑、
+ *   估值区间定位参考与敏感性矩阵行轴配置。
+ */
+(function (global) {
+  'use strict';
+
+  const DEFAULT_PE_BANDS = [
+    { pe: 6.0, desc: '周期底部 / 强安全边际防御区间' },
+    { pe: 7.0, desc: '历史估值中枢偏低区间' },
+    { pe: 8.0, desc: '基准合理估值中枢' },
+    { pe: 9.0, desc: '核心竞争力溢价区间' },
+    { pe: 10.0, desc: '高分红价值重估中枢' },
+    { pe: 11.0, desc: '景气延续 / 估值扩张区间' },
+    { pe: 12.0, desc: '成长与红利共振溢价区间' },
+    { pe: 13.0, desc: '业绩与估值双升区间' },
+    { pe: 14.0, desc: '周期景气高点 / 乐观估值区间' }
+  ];
+
+  const DEFAULT_FORMULA_BASE = {
+    safetyMargin: 0,
+    da: 15.0,
+    capex: 18.0,
+    nwcChange: 2.0,
+    wacc: 8.5,
+    fcfGrowth: 4.0,
+    termGrowth: 2.0,
+    years: 5,
+    netDebt: 50.0,
+    activeTab: 'pe'
+  };
+
+  const VAR_CONFIG = {
+    totalShares:  { intDigits: 5, decDigits: 2, allowNeg: false },
+    refPrice:     { intDigits: 4, decDigits: 2, allowNeg: false },
+    targetPe:     { intDigits: 3, decDigits: 2, allowNeg: false },
+    payoutRatio:  { intDigits: 3, decDigits: 1, allowNeg: false },
+    safetyMargin: { intDigits: 2, decDigits: 1, allowNeg: false },
+    wacc:         { intDigits: 2, decDigits: 2, allowNeg: false },
+    termGrowth:   { intDigits: 2, decDigits: 2, allowNeg: true },
+    fcfGrowth:    { intDigits: 3, decDigits: 2, allowNeg: true },
+    years:        { intDigits: 2, decDigits: 0, allowNeg: false },
+    netDebt:      { intDigits: 5, decDigits: 2, allowNeg: true },
+    da:           { intDigits: 5, decDigits: 2, allowNeg: false },
+    capex:        { intDigits: 5, decDigits: 2, allowNeg: false },
+    nwcChange:    { intDigits: 5, decDigits: 2, allowNeg: true }
+  };
+
+  const GLOSSARY = {
+    targetPe: {
+      zh: '目标市盈率（Target PE）',
+      meaning: '你愿意为公司每 1 元年度净利润支付多少元买单。倍数越高，说明给予的估值越乐观。',
+      tip: '参考：周期/成熟行业常见 6x–12x，高成长或高壁垒龙头通常更高。'
+    },
+    totalShares: {
+      zh: '总股本',
+      meaning: '公司已经发行的全部股份总数。总市值 ÷ 总股本 = 每股股价；净利润 ÷ 总股本 = EPS。',
+      tip: '作用：共享参数，修改后会同步影响 PE 法与 DCF 法的每股估值。'
+    },
+    safetyMargin: {
+      zh: '安全边际折扣',
+      meaning: '为了防范盈利预测出错或市场波动，在测算出的合理目标价上再预留的“打折空间”。',
+      tip: '示例：0% 表示不打折；20% 表示只愿以合理价的 8 折买入。'
+    },
+    payoutRatio: {
+      zh: '股息支付率（分红比例）',
+      meaning: '公司把年度净利润的多大比例以现金分红的方式派发给股东。',
+      tip: '计算：每股股息 DPS = EPS × 股息支付率。成熟高股息公司常见 30%–60%。'
+    },
+    refPrice: {
+      zh: '参考现价',
+      meaning: '你用来对比估值空间与股息率的基准买入价格（通常取最新收盘价）。',
+      tip: '作用：股息率 = 每股股息 ÷ 参考现价；潜在空间 = (目标价 − 现价) ÷ 现价。'
+    },
+    wacc: {
+      zh: '加权平均资本成本（WACC）',
+      meaning: '公司从股东和债权人筹资的综合“最低要求回报率”，在 DCF 中用作把未来现金流折算成今天的折现率。',
+      tip: '直觉：WACC 越高，未来钱折到今天越不值钱，估值越低。常见 7%–11%。'
+    },
+    fcfGrowth: {
+      zh: '显性期年化增速（g）',
+      meaning: '在接下来 n 年（显性预测期）内，公司自由现金流每年预计增长的复合百分比。',
+      tip: '提示：对周期股宜取跨周期稳态增速，避免把景气高点增速线性外推。'
+    },
+    termGrowth: {
+      zh: '永续增长率（g∞）',
+      meaning: '显性预测期结束后，公司进入成熟稳态、假设永远保持的年均现金流增速。',
+      tip: '常识：长期不可能高于宏观 GDP 增速，通常保守取 1%–3%（且必须小于 WACC）。'
+    },
+    years: {
+      zh: '显性预测期（n）',
+      meaning: '逐年具体测算自由现金流的年数；n 年之后统一合并为“终值”一次性估算。',
+      tip: '注意：当显性期增速 g 与永续增速 g∞ 不同时，调整 n 会显著影响估值；若两者相等则总 EV 恒等。'
+    },
+    netDebt: {
+      zh: '净债务（Net Debt）',
+      meaning: '有息负债总额减去账上现金及等价物。DCF 算出的是企业总价值（EV），需扣掉净债务才是股权价值。',
+      tip: '注意：如果公司现金多于负债（净现金状态），此处可切为负数。'
+    },
+    da: {
+      zh: '折旧与摊销（D&A）',
+      meaning: '厂房设备折旧、无形资产摊销等非现金成本。扣减了会计净利润但没掏现金，算现金流要加回。',
+      tip: '来源：可在年报现金流量表补充资料中直接查到。'
+    },
+    capex: {
+      zh: '资本开支（CapEx）',
+      meaning: '公司为维持产能或扩建工厂投入的真金白银（购建固定资产、无形资产支付的现金）。',
+      tip: '作用：实打实的现金流出，计算自由现金流时必须减去。'
+    },
+    nwcChange: {
+      zh: '营运资金净增加额（ΔNWC）',
+      meaning: '应收账款、存货等占用资金减去应付账款等无息负债的年度变化。多压货/多赊销会吃掉现金流。',
+      tip: '符号：资金占用增加填正数（扣减现金流）；回笼资金填负数。'
+    },
+    '预估归母净利': {
+      zh: '预估归母净利润',
+      meaning: '根据上方模块 01 经营假设实时测算出的年度归母净利润。',
+      tip: '作用：共享盈利基底，同步驱动 PE 估值与 DCF 的基期现金流。'
+    },
+    '归母净利': {
+      zh: '归母净利润',
+      meaning: '上方模块 01 经营假设测算出的年度归母净利润，是计算基期 FCFF₀ 的起点。',
+      tip: '公式关系：FCFF₀ ≈ 归母净利 + D&A 折旧 − CapEx − ΔNWC。'
+    },
+    'EPS': {
+      zh: '每股收益（Earnings Per Share）',
+      meaning: '平均每一股股份对应赚到的净利润，计算方式为：归母净利润 ÷ 总股本。',
+      tip: '作用：目标股价 = EPS × 目标 PE；每股股息 = EPS × 股息支付率。'
+    },
+    'FCFF₀': {
+      zh: '基期企业自由现金流（FCFF₀）',
+      meaning: 'Free Cash Flow to the Firm，指公司满足日常经营和必要资本开支后，真正可自由支配的“落袋真金”。',
+      tip: '公式：归母净利 + D&A（加回）− CapEx（投资支出）− ΔNWC（营运资金占用）。'
+    },
+    'FCFFₙ₊₁': {
+      zh: '终值首年自由现金流（FCFFₙ₊₁）',
+      meaning: '显性预测期结束后的第 1 年（第 n+1 年）预计自由现金流，用于永续增长模型计算公司终值。',
+      tip: '计算：FCFF₀ × (1 + g)ⁿ × (1 + g∞)。'
+    }
+  };
+
+  const PLACE_LABELS_INT = ['个', '十', '百', '千', '万'];
+  const PLACE_LABELS_DEC = ['十分', '百分'];
+
+  const F10_ITEMS = [
+    { hash: 'gsgk', label: '公司概况' },
+    { hash: 'gdyj', label: '股东研究' },
+    { hash: 'jyfx', label: '经营分析' },
+    { hash: 'gsds', label: '公司大事' },
+    { hash: 'cwfx', label: '财务分析' },
+    { hash: 'fhrz', label: '分红融资' }
+  ];
+
+  function fmtInt(num) {
+    return Math.round(Number(num) || 0).toLocaleString('en-US');
+  }
+
+  function fmtFixed(num, digits = 2) {
+    return (Number(num) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  function formatChipValue(key, value) {
+    const cfg = VAR_CONFIG[key] || { decDigits: 2 };
+    if (cfg.decDigits === 0) return String(Math.round(value));
+    return Number(value).toFixed(cfg.decDigits).replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+  }
+
+  function varChipHtml(key, label, value, step, unit, tone = 'indigo', widthCh = 5.5) {
+    const formatted = formatChipValue(key, value);
+    const isMoneyLike = unit === '亿' || unit === '亿股';
+    const minCh = isMoneyLike ? Math.max(7.2, formatted.length + 0.6) : Math.max(widthCh, formatted.length + 0.6);
+    return `
+      <span class="var-chip tone-${tone}" data-var="${key}" data-step="${step}" data-unit="${unit}" data-label="${label}" style="min-width:${minCh}ch;">
+        <span class="nudge-btns">
+          <button type="button" class="nudge-btn" data-nudge="${key}" data-dir="1" aria-label="增加">+</button>
+          <button type="button" class="nudge-btn" data-nudge="${key}" data-dir="-1" aria-label="减少">−</button>
+        </span>
+        <span class="var-lbl">${label}</span>
+        <span class="var-val-wrap font-mono">
+          <span class="var-val">${formatted}</span>
+          ${unit ? `<span class="var-unit">${unit}</span>` : ''}
+        </span>
+      </span>
+    `;
+  }
+
+  function derivedChipHtml(label, valueText) {
+    return `
+      <span data-derived="${label}" class="inline-flex flex-col items-center px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 align-middle cursor-help hover:border-blue-400 transition">
+        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold leading-tight">${label}</span>
+        <span class="font-mono text-[13px] font-bold text-slate-900 dark:text-white leading-tight mt-0.5">${valueText}</span>
+      </span>
+    `;
+  }
+
+  function init(config) {
+    const mount = document.getElementById('valuationWorkbenchApp');
+    if (!mount) {
+      throw new Error('缺少挂载容器 #valuationWorkbenchApp');
+    }
+
+    const stockCode = String(config.stockCode || config.code || '000000').replace(/\D/g, '') || config.code;
+    const baseDefaults = {
+      totalShares: 10.0,
+      refPrice: 10.0,
+      targetPe: 10.0,
+      payoutRatio: 40,
+      ...(config.baseDefaults || {})
+    };
+    const dcfDefaults = {
+      ...DEFAULT_FORMULA_BASE,
+      ...(config.dcfDefaults || {})
+    };
+
+    const storagePrefix = config.storageKey || `valuation_${stockCode}`;
+    const UNIFIED_STORAGE_KEY = `${storagePrefix}_state_v3`;
+    const BASE_STORAGE_KEY = `${storagePrefix}_base_v2`;
+    const FORMULA_STORAGE_KEY = `${storagePrefix}_formula_v2`;
+    const VALUATION_EST_KEY = `VALUATION_EST_${stockCode}`;
+    const THEME_STORAGE_KEY = 'equity_hub_theme';
+    const STATE_API_URL = `/api/valuation/state/${encodeURIComponent(stockCode)}`;
+
+    const formulaState = { ...dcfDefaults };
+    let toastTimer = null;
+    let lastBumpedVar = null;
+    let drumCtx = null;
+    let diskSaveTimer = null;
+    let pendingDiskPayload = null;
+    let hasUserEdited = false;
+    let lastLoadedUpdatedAt = '';
+    let activeInspector = null; // { key, kind: 'var'|'derived', label, unit } | null
+    let lastRenderContext = null; // { base, val, dcf }
+
+    // 1. 渲染完整页面骨架
+    const f10Code = config.f10Code || '';
+    const f10BarHtml = f10Code ? `
+      <div class="bg-slate-100/80 dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span class="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30 font-bold">东方财富 F10 直达</span>
+            <span class="hidden sm:inline text-slate-400 dark:text-slate-500">|</span>
+            <span class="hidden sm:inline text-slate-500 dark:text-slate-400">${escapeHtml(config.code)} 核心资料速查：</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+            ${F10_ITEMS.map(item => `
+              <a href="https://emweb.securities.eastmoney.com/pc_hsf10/pages/index.html?type=web&code=${encodeURIComponent(f10Code)}&color=b#/${item.hash}" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 border border-slate-200/90 dark:border-slate-700 font-medium transition-colors shadow-2xs">
+                <span>${item.label}</span>
+                <svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    ` : '';
+
+    const wfCfg = config.waterfallConfig || {};
+    const wfTitle = wfCfg.title || '盈利拆解瀑布图';
+    const wfSubtitle = wfCfg.subtitle || '从营业收入到归母净利润的分步价值链与总额级瀑布推演';
+    const wfStepSectionTitle = wfCfg.stepSectionTitle || 'A. 核心价值链 6 步推演';
+    const wfTotalSectionTitle = wfCfg.totalSectionTitle || 'B. 合并利润总额级瀑布拆解（单位：亿元）';
+    const wfLegendHtml = wfCfg.legendHtml || `
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>收入/汇总项</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>税费与成本扣除</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>净利增厚与归母净利</span>
+    `;
+
+    const matCfg = config.sensitivityMatrix || {};
+    const matTitle = matCfg.title || '股价与 PE 双维敏感性热力矩阵';
+    const matSubtitle = matCfg.subtitle || '单元格上方加粗为<span class="font-semibold text-slate-700 dark:text-slate-200">对应目标股价 (元)</span>，下方为<span class="font-semibold text-slate-700 dark:text-slate-200">合并归母净利润 (亿元)</span>；点击任意单元格可直达该组参数';
+
+    const customInputsTpl = document.getElementById('companyInputsTemplate');
+    const customInputsHtml = customInputsTpl
+      ? customInputsTpl.innerHTML
+      : (typeof config.renderInputsHtml === 'function' ? config.renderInputsHtml() : '');
+
+    mount.innerHTML = `
+      <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+        <div class="max-w-[1600px] mx-auto pl-4 pr-14 sm:pl-6 sm:pr-16 lg:pl-8 lg:pr-16 h-16 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <a href="../index.html"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors shrink-0"
+              title="返回投研估值导航首页">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+              </svg>
+              <span class="hidden sm:inline">导航首页</span>
+            </a>
+
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${escapeHtml(config.badgeGradient || 'from-blue-600 to-indigo-700')} flex items-center justify-center text-white font-bold shadow-sm shrink-0">
+              ${escapeHtml(config.badgeText || '股')}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                  ${escapeHtml(config.pageTitle || `${config.name} (${config.code}) 盈利测算与估值交互模拟器`)}
+                </h1>
+                ${config.modelBadge ? `
+                  <span class="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/70 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60">
+                    ${escapeHtml(config.modelBadge)}
+                  </span>
+                ` : ''}
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate hidden md:block">
+                ${escapeHtml(config.subtitle || '')}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="themeToggleBtn" type="button"
+              class="inline-flex items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              title="切换亮色/暗色模式">
+              <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="5"></circle>
+                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+              </svg>
+              <svg class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      ${f10BarHtml}
+
+      <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300">
+        <div class="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium shadow-lg border border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="toastMessage">操作成功</span>
+        </div>
+      </div>
+
+      <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+
+        <!-- 模块 01：核心经营与估值参数调节区（各公司自定义内容插槽） -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-50/60 dark:bg-slate-900/60">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-blue-600 text-white">01</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${escapeHtml(config.module01Title || '核心经营与估值参数调节区')}</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(config.module01Subtitle || '拖动滑块或直接输入精确数值，所有公式工作台、看板、瀑布图、PE对照表、热力矩阵与股息率曲线实时同步重算')}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <div class="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <label for="totalSharesInput" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">总股本 (亿股)</label>
+                <input id="totalSharesInput" type="number" step="0.01" min="0.1" max="50000" value="${baseDefaults.totalShares}"
+                  class="w-16 text-right font-mono text-sm font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-1 focus:ring-blue-500 rounded px-1" />
+              </div>
+
+              <div class="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <label for="refPriceInput" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">参考现价 (元)</label>
+                <input id="refPriceInput" type="number" step="0.01" min="0.01" max="50000" value="${baseDefaults.refPrice}"
+                  class="w-16 text-right font-mono text-sm font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-1 focus:ring-blue-500 rounded px-1" />
+              </div>
+
+              <button id="resetAllBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                <span>重置默认参数</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="companyInputsSlot" class="p-5 sm:p-6 space-y-5">
+            ${customInputsHtml}
+          </div>
+        </section>
+
+        <!-- 隐藏估值基础输入（由公式工作台和对照表统一读写） -->
+        <div class="hidden" aria-hidden="true">
+          <input id="targetPeInput" type="number" value="${baseDefaults.targetPe}" />
+          <input id="payoutRatioInput" type="number" value="${baseDefaults.payoutRatio}" />
+        </div>
+
+        <!-- 等高双页签「公式即界面」估值卡片（左侧公式交互区 + 右侧固定参数释义面板） -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 flex flex-col gap-3.5 formula-card-locked">
+          <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl inline-grid grid-cols-2 gap-1 text-xs font-semibold">
+              <button type="button" data-val-tab="pe"
+                class="py-1.5 px-4 rounded-lg cursor-pointer transition bg-white dark:bg-slate-900 text-indigo-600 shadow-sm">
+                净利润估值法 (PE)
+              </button>
+              <button type="button" data-val-tab="dcf"
+                class="py-1.5 px-4 rounded-lg cursor-pointer transition text-slate-500 dark:text-slate-400 hover:opacity-80">
+                自由现金流折现 (DCF)
+              </button>
+            </div>
+
+            <button id="resetFormulaBtn" type="button"
+              class="text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline cursor-pointer">
+              重置估值公式参数
+            </button>
+          </div>
+
+          <div class="flex-1 flex flex-col lg:flex-row gap-4 min-h-0">
+            <div id="formulaBody" class="flex-1 flex flex-col justify-between gap-3 min-w-0 min-h-0"></div>
+            <aside id="formulaInspector"
+              class="w-full lg:w-[310px] xl:w-[340px] shrink-0 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-800/50 p-4 flex flex-col justify-between gap-3"></aside>
+          </div>
+        </section>
+
+        <!-- 双法交叉验证条 -->
+        <div id="crossCheckBar"
+          class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-sm text-xs"></div>
+
+        <!-- DCF 专属可视化面板（切到 DCF 页签时展开） -->
+        <section id="dcfVisualPanel"
+          class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 shadow-sm p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-amber-500 text-white">DCF</span>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">自由现金流折现可视化与敏感性矩阵</h2>
+            </div>
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">基于上方共享净利润假设实时重算</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-3">显性预测期 FCFF 折现柱状图（亿元）</div>
+              <div id="dcfBarChart" class="min-h-[210px]"></div>
+            </div>
+            <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-3">EV 企业价值 → 股权价值桥（亿元）</div>
+              <div id="dcfEvBridge" class="space-y-3"></div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">WACC × 永续增长率 g∞ 内在股价敏感性矩阵（元/股）</div>
+            <table id="dcfSensitivityTable" class="w-full text-center border-collapse"></table>
+          </div>
+        </section>
+
+        <!-- 模块 02：核心测算结果看板 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-blue-600 text-white">02</span>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">核心测算结果看板</h2>
+            </div>
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">货币单位：人民币 (CNY)</span>
+          </div>
+
+          <div id="kpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4"></div>
+        </section>
+
+        <!-- 模块 03：股息率 × 对应股价估值曲线图 -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-emerald-600 text-white">03</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">股息率 × 对应股价估值曲线图</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  <span class="font-semibold text-slate-700 dark:text-slate-200">X 轴为预期股息率 (%)</span>，<span class="font-semibold text-slate-700 dark:text-slate-200">Y 轴为对应合理股价 (元/股)</span>；公式：对应股价 = (EPS × 股息支付率) ÷ 股息率
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60">
+                每股股息：<b id="chartDpsLabel">0.00</b> 元/股
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60">
+                现价 <b id="chartRefPriceLabel">0.00</b>元 对应股息率：<b id="chartRefYieldLabel">0.00%</b>
+              </span>
+            </div>
+          </div>
+
+          <div class="p-5 sm:p-6 space-y-5">
+            <div class="w-full overflow-x-auto">
+              <div id="dividendChartContainer" class="min-w-[680px]"></div>
+            </div>
+            <div id="dividendYieldCards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800"></div>
+          </div>
+        </section>
+
+        <!-- 模块 04：盈利拆解瀑布图 -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-blue-600 text-white">04</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${escapeHtml(wfTitle)}</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(wfSubtitle)}</p>
+              </div>
+            </div>
+            <span id="waterfallRightBadge" class="text-xs font-mono text-slate-500 dark:text-slate-400">${escapeHtml(wfCfg.rightBadge || '')}</span>
+          </div>
+
+          <div class="p-5 sm:p-6 space-y-6">
+            <div id="stepCardsSection">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">${escapeHtml(wfStepSectionTitle)}</h3>
+              <div id="stepCardsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">${escapeHtml(wfTotalSectionTitle)}</h3>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                  ${wfLegendHtml}
+                </div>
+              </div>
+              <div id="waterfallContainer" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 模块 05：多档 PE 估值与目标股价对照表 -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-blue-600 text-white">05</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">多档 PE 估值与目标股价对照表</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">覆盖多档估值梯度，同步显示对应股息率，点击任意行可一键同步上方目标 PE</p>
+              </div>
+            </div>
+            <div class="text-xs font-mono text-slate-500 dark:text-slate-400">
+              当前基准 EPS：<span id="tableEpsBadge" class="font-bold text-slate-800 dark:text-slate-200">—</span> ·
+              参考现价：<span id="tableRefPriceBadge" class="font-bold text-slate-800 dark:text-slate-200">—</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                  <th class="py-3.5 px-4 sm:px-6">估值倍数 (PE)</th>
+                  <th class="py-3.5 px-4 text-right">预测 EPS</th>
+                  <th class="py-3.5 px-4 text-right">合理总市值</th>
+                  <th class="py-3.5 px-4 text-right">对应目标股价</th>
+                  <th class="py-3.5 px-4 text-right">目标价股息率</th>
+                  <th class="py-3.5 px-4 text-right">相对参考现价空间</th>
+                  <th class="py-3.5 px-4 sm:px-6">估值区间定位参考</th>
+                </tr>
+              </thead>
+              <tbody id="peTableBody" class="divide-y divide-slate-200/80 dark:divide-slate-800 text-sm"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 模块 06：股价与 PE 双维敏感性热力矩阵 -->
+        <section id="sensitivitySection" class="${config.sensitivityMatrix ? '' : 'hidden'} bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold font-mono bg-blue-600 text-white">06</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${escapeHtml(matTitle)}</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">${matSubtitle}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>高于参考现价（溢价空间）
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/50">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>低于参考现价（折价区间）
+              </span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table id="sensitivityMatrixTable" class="w-full text-center border-collapse"></table>
+          </div>
+        </section>
+
+      </main>
+
+      <footer class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+        ${escapeHtml(config.disclaimer || `注：本测算模型基于 ${config.name} (${config.code}) 公开经营披露构建，仅供投资研究情景推演参考，不构成具体买卖建议。`)}
+      </footer>
+
+      <!-- 居中放大多列 0-9 数字滚轮选数器 -->
+      <div id="drumBackdrop" class="drum-backdrop" role="dialog" aria-modal="true" aria-labelledby="drumTitle">
+        <div id="drumDialog" class="drum-dialog space-y-4">
+          <div class="flex items-start justify-between gap-6">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 id="drumTitle" class="text-base font-bold">调整数值</h3>
+                <span id="drumUnitTag" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-500/10 text-blue-600 font-mono"></span>
+              </div>
+              <p id="drumDesc" class="text-xs text-slate-500 mt-0.5">每列 0–9 可上下滚动滚轮或点击数字选择，也支持下方直接键盘输入</p>
+            </div>
+            <button id="drumCloseBtn" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none cursor-pointer px-1">×</button>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/70 px-4 py-4 flex items-center justify-center gap-1.5 flex-wrap">
+            <button id="drumSignBtn" type="button" class="hidden w-9 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-lg font-extrabold cursor-pointer hover:border-blue-500 transition mt-5" title="切换正负号">+</button>
+            <div id="drumCols" class="flex items-center gap-1.5"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-slate-500">当前值：</span>
+              <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">
+                <input id="drumDirectInput" type="number" step="any" class="w-28 text-right font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+                <span id="drumDirectUnit" class="text-xs text-slate-500"></span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="drumCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">取消</button>
+              <button id="drumConfirmBtn" type="button" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer">确定</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // 2. 公共工具与右侧固定说明面板
+    const inspectorEl = document.getElementById('formulaInspector');
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastMessage');
+      if (!banner || !text) return;
+      text.textContent = msg;
+      banner.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => banner.classList.add('hidden'), 2600);
+    }
+
+    function getInspectorValueText(spec) {
+      if (!spec || !lastRenderContext) return '';
+      const { val, dcf } = lastRenderContext;
+      if (spec.kind === 'var') {
+        const raw = getFormulaVarValue(spec.key);
+        return `${formatChipValue(spec.key, raw)}${spec.unit || ''}`;
+      }
+      if (spec.key === '预估归母净利') return `${fmtFixed(val.netProfit, 2)} 亿`;
+      if (spec.key === '归母净利') return `${fmtFixed(val.netProfit, 1)} 亿`;
+      if (spec.key === 'EPS') return `${fmtFixed(val.eps, 2)} 元`;
+      if (spec.key === 'FCFF₀') return `${fmtFixed(dcf.fcff0, 1)} 亿`;
+      if (spec.key === 'FCFFₙ₊₁') return `${fmtFixed(dcf.cfN1, 1)} 亿`;
+      return '';
+    }
+
+    function syncInspectingChipHighlight() {
+      const body = document.getElementById('formulaBody');
+      if (!body) return;
+      body.querySelectorAll('.chip-inspecting').forEach(el => el.classList.remove('chip-inspecting'));
+      if (!activeInspector) return;
+      const selector = activeInspector.kind === 'var'
+        ? `[data-var="${activeInspector.key}"]`
+        : `[data-derived="${activeInspector.key}"]`;
+      body.querySelectorAll(selector).forEach(el => el.classList.add('chip-inspecting'));
+    }
+
+    function renderInspectorPanel() {
+      if (!inspectorEl) return;
+
+      if (!activeInspector) {
+        const isDcf = formulaState.activeTab === 'dcf';
+        const modelBrief = isDcf
+          ? '通过预测未来 n 年自由现金流（FCFF）与永续终值，按 WACC 折现得到企业价值 EV，扣减净债务后除以总股本即得每股内在价值。'
+          : '用上方经营假设测算出的预测归母净利润乘以目标市盈率 PE 得到目标市值，再结合安全边际与股息支付率评估目标股价与股息回报。';
+
+        inspectorEl.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-blue-600/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path stroke-linecap="round" d="M12 16v-4m0-4h.01"></path>
+                </svg>
+              </span>
+              <span class="text-sm font-bold text-slate-900 dark:text-white">公式操作指南</span>
+            </div>
+
+            <div class="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70">
+                <div class="font-bold text-slate-800 dark:text-slate-100">1. 悬停 + 上下滚轮微调</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">按住 <code class="px-1 rounded bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-300 font-mono">Shift</code> 滚轮可 5 倍速调节</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70">
+                <div class="font-bold text-slate-800 dark:text-slate-100">2. 点击参数弹出滚轮选数器</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">支持逐位 0–9 滑动选择或键盘直接精确输入</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70">
+                <div class="font-bold text-slate-800 dark:text-slate-100">3. 悬停右上角 + / − 点按微调</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">笔记本触控板无需滚轮即可快捷加减</div>
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-700/70 text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">${isDcf ? 'DCF 模型逻辑：' : 'PE 估值逻辑：'}</span>${modelBrief}
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+            鼠标移至左侧任意公式参数，即可在此查看通俗释义
+          </div>
+        `;
+        syncInspectingChipHighlight();
+        return;
+      }
+
+      const info = GLOSSARY[activeInspector.key];
+      const title = info ? info.zh : activeInspector.label;
+      const meaning = info ? info.meaning : activeInspector.label;
+      const tip = info ? info.tip : '';
+      const valText = getInspectorValueText(activeInspector);
+      const isVar = activeInspector.kind === 'var';
+      const badgeCls = isVar
+        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300';
+
+      inspectorEl.innerHTML = `
+        <div class="space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="space-y-1.5 min-w-0">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold ${badgeCls}">
+                ${isVar ? '可调参数' : '实时派生指标'}
+              </span>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white leading-snug">${escapeHtml(title)}</h3>
+            </div>
+            <button id="closeInspectorBtn" type="button"
+              class="shrink-0 w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer"
+              title="关闭参数说明，返回默认操作指南" aria-label="关闭参数说明">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+            </button>
+          </div>
+
+          ${valText ? `
+            <div class="px-3 py-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between text-xs">
+              <span class="text-slate-500 dark:text-slate-400 font-medium">${isVar ? '当前设定值' : '当前测算值'}</span>
+              <span class="font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400">${escapeHtml(valText)}</span>
+            </div>
+          ` : ''}
+
+          <div class="text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 leading-relaxed">
+            ${escapeHtml(meaning)}
+          </div>
+
+          ${tip ? `
+            <div class="p-3 rounded-lg bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/70 dark:border-blue-800/60 text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+              ${escapeHtml(tip)}
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2">
+          <span>${isVar ? '支持滚轮微调或点击弹出选数器' : '由上方经营参数实时联动计算'}</span>
+          <span class="shrink-0">点 × 返回指南</span>
+        </div>
+      `;
+
+      const closeBtn = document.getElementById('closeInspectorBtn');
+      if (closeBtn) {
+        closeBtn.onclick = () => {
+          activeInspector = null;
+          renderInspectorPanel();
+        };
+      }
+      syncInspectingChipHighlight();
+    }
+
+    function inspectGlossary(spec) {
+      activeInspector = spec;
+      renderInspectorPanel();
+    }
+
+    function getBaseParams() {
+      const payoutRaw = parseFloat(document.getElementById('payoutRatioInput').value);
+      return {
+        totalShares: Math.max(0.01, parseFloat(document.getElementById('totalSharesInput').value) || baseDefaults.totalShares),
+        refPrice: Math.max(0.01, parseFloat(document.getElementById('refPriceInput').value) || baseDefaults.refPrice),
+        targetPe: Math.max(0.5, parseFloat(document.getElementById('targetPeInput').value) || baseDefaults.targetPe),
+        payoutRatio: isNaN(payoutRaw) ? baseDefaults.payoutRatio : Math.min(200, Math.max(0, payoutRaw))
+      };
+    }
+
+    function setBaseParams(partial) {
+      if (partial.totalShares !== undefined) document.getElementById('totalSharesInput').value = partial.totalShares;
+      if (partial.refPrice !== undefined) document.getElementById('refPriceInput').value = partial.refPrice;
+      if (partial.targetPe !== undefined) document.getElementById('targetPeInput').value = partial.targetPe;
+      if (partial.payoutRatio !== undefined) document.getElementById('payoutRatioInput').value = partial.payoutRatio;
+    }
+
+    function applyFormulaState(parsed) {
+      if (!parsed || typeof parsed !== 'object') return;
+      Object.keys(dcfDefaults).forEach(k => {
+        if (parsed[k] === undefined || parsed[k] === null || parsed[k] === '') return;
+        if (k === 'activeTab') {
+          formulaState[k] = parsed[k] === 'dcf' ? 'dcf' : 'pe';
+        } else {
+          const num = Number(parsed[k]);
+          if (Number.isFinite(num)) formulaState[k] = num;
+        }
+      });
+    }
+
+    function buildUnifiedSnapshot() {
+      return {
+        base: getBaseParams(),
+        formula: { ...formulaState },
+        custom: typeof config.getCustomParams === 'function' ? (config.getCustomParams(api) || {}) : {},
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    function persistToDisk(snapshot, immediate = false) {
+      if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+      pendingDiskPayload = snapshot;
+      if (diskSaveTimer) {
+        clearTimeout(diskSaveTimer);
+        diskSaveTimer = null;
+      }
+      const flush = () => {
+        const body = pendingDiskPayload;
+        pendingDiskPayload = null;
+        diskSaveTimer = null;
+        if (!body) return;
+        fetch(STATE_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          keepalive: true
+        }).catch(() => {});
+      };
+      if (immediate) {
+        flush();
+      } else {
+        diskSaveTimer = setTimeout(flush, 250);
+      }
+    }
+
+    function saveAllState(syncDisk = true) {
+      const snapshot = buildUnifiedSnapshot();
+      lastLoadedUpdatedAt = snapshot.updatedAt;
+      try {
+        localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(snapshot));
+        localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(snapshot.base));
+        localStorage.setItem(FORMULA_STORAGE_KEY, JSON.stringify(snapshot.formula));
+      } catch (e) {}
+      if (typeof config.onSaveCustom === 'function') {
+        config.onSaveCustom(api);
+      }
+      if (syncDisk) {
+        persistToDisk(snapshot, false);
+      }
+    }
+
+    function applyUnifiedState(stateObj) {
+      if (!stateObj || typeof stateObj !== 'object') return;
+      if (stateObj.base && typeof stateObj.base === 'object') {
+        setBaseParams(stateObj.base);
+      }
+      if (stateObj.formula && typeof stateObj.formula === 'object') {
+        applyFormulaState(stateObj.formula);
+      }
+      if (stateObj.custom && typeof stateObj.custom === 'object' && typeof config.applyCustomParams === 'function') {
+        config.applyCustomParams(stateObj.custom, api);
+      }
+      if (stateObj.updatedAt) {
+        lastLoadedUpdatedAt = String(stateObj.updatedAt);
+      }
+    }
+
+    function loadLocalState() {
+      // 1. 优先读取统一状态 Key
+      try {
+        const rawUnified = localStorage.getItem(UNIFIED_STORAGE_KEY);
+        if (rawUnified) {
+          const parsed = JSON.parse(rawUnified);
+          applyUnifiedState(parsed);
+          return true;
+        }
+      } catch (e) {}
+
+      // 2. 兼容读取上一版拆分 Key 或重构前旧 Key（自动平滑迁移，不丢历史参数）
+      let foundLegacy = false;
+      try {
+        const rawBase = localStorage.getItem(BASE_STORAGE_KEY);
+        if (rawBase) {
+          setBaseParams(JSON.parse(rawBase));
+          foundLegacy = true;
+        }
+      } catch (e) {}
+      try {
+        const rawF = localStorage.getItem(FORMULA_STORAGE_KEY);
+        if (rawF) {
+          applyFormulaState(JSON.parse(rawF));
+          foundLegacy = true;
+        }
+      } catch (e) {}
+
+      const legacyKeys = config.legacyStorageKeys || {};
+      if (legacyKeys.params) {
+        try {
+          const rawOld = localStorage.getItem(legacyKeys.params);
+          if (rawOld) {
+            const oldObj = JSON.parse(rawOld);
+            setBaseParams({
+              totalShares: oldObj.totalShares,
+              refPrice: oldObj.refPrice,
+              targetPe: oldObj.targetPe,
+              payoutRatio: oldObj.payoutRatio
+            });
+            if (typeof config.applyCustomParams === 'function') {
+              config.applyCustomParams(oldObj, api);
+            }
+            foundLegacy = true;
+          }
+        } catch (e) {}
+      }
+      if (legacyKeys.formula) {
+        try {
+          const rawOldF = localStorage.getItem(legacyKeys.formula);
+          if (rawOldF) {
+            applyFormulaState(JSON.parse(rawOldF));
+            foundLegacy = true;
+          }
+        } catch (e) {}
+      }
+      return foundLegacy;
+    }
+
+    async function hydrateFromDiskState(hadLocalState) {
+      if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+      try {
+        const resp = await fetch(STATE_API_URL, { cache: 'no-store' });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!data || !data.ok) return;
+
+        if (data.exists && data.state) {
+          if (hasUserEdited) return;
+          const diskTs = String(data.state.updatedAt || '');
+          if (!lastLoadedUpdatedAt || (diskTs && diskTs > lastLoadedUpdatedAt)) {
+            applyUnifiedState(data.state);
+            try {
+              localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(data.state));
+            } catch (e) {}
+            recalculate({ persist: false });
+          }
+        } else if (hadLocalState) {
+          // 本地浏览器已有参数、但磁盘尚未建立缓存文件时，自动补写一份到磁盘
+          persistToDisk(buildUnifiedSnapshot(), true);
+        }
+      } catch (e) {}
+    }
+
+    function getFormulaVarValue(key) {
+      const base = getBaseParams();
+      if (key === 'totalShares') return base.totalShares;
+      if (key === 'refPrice') return base.refPrice;
+      if (key === 'targetPe') return base.targetPe;
+      if (key === 'payoutRatio') return base.payoutRatio;
+      return formulaState[key];
+    }
+
+    function setFormulaVarValue(key, nextVal, bump = false) {
+      if (!isFinite(nextVal)) return;
+      if (key === 'years') nextVal = Math.max(1, Math.min(15, Math.round(nextVal)));
+      if (key === 'totalShares') nextVal = Math.max(0.01, nextVal);
+      if (key === 'refPrice') nextVal = Math.max(0.01, nextVal);
+      if (key === 'safetyMargin') nextVal = Math.max(0, Math.min(90, nextVal));
+      if (key === 'payoutRatio') nextVal = Math.max(0, Math.min(200, nextVal));
+      if (key === 'targetPe') nextVal = Math.max(0.5, nextVal);
+      const rounded = Number(nextVal.toFixed(2));
+
+      if (key === 'totalShares' || key === 'refPrice' || key === 'targetPe' || key === 'payoutRatio') {
+        setBaseParams({ [key]: rounded });
+      } else {
+        formulaState[key] = rounded;
+      }
+      lastBumpedVar = bump ? key : null;
+      recalculate();
+    }
+
+    function computeDcfMetrics(base, netProfit, overrideWacc = null, overrideTermG = null) {
+      const fcff0 = netProfit + formulaState.da - formulaState.capex - formulaState.nwcChange;
+      const w = Math.max(0.01, (overrideWacc !== null ? overrideWacc : formulaState.wacc) / 100);
+      const g = formulaState.fcfGrowth / 100;
+      const gTermRaw = (overrideTermG !== null ? overrideTermG : formulaState.termGrowth) / 100;
+      const gTerm = Math.min(w - 0.004, gTermRaw);
+      const n = Math.max(1, Math.min(15, Math.round(formulaState.years)));
+
+      let pvExplicit = 0;
+      const yearlyCashflows = [];
+      for (let t = 1; t <= n; t++) {
+        const cf = fcff0 * Math.pow(1 + g, t);
+        const pv = cf / Math.pow(1 + w, t);
+        pvExplicit += pv;
+        yearlyCashflows.push({ year: t, cf, pv });
+      }
+      const cfN1 = fcff0 * Math.pow(1 + g, n) * (1 + gTerm);
+      const pvTerminal = (cfN1 / (w - gTerm)) / Math.pow(1 + w, n);
+      const ev = pvExplicit + pvTerminal;
+      const dcfEquity = ev - formulaState.netDebt;
+      const dcfPrice = base.totalShares > 0 ? dcfEquity / base.totalShares : 0;
+      const dcfUpside = base.refPrice > 0 ? ((dcfPrice - base.refPrice) / base.refPrice) * 100 : 0;
+
+      return { fcff0, n, cfN1, pvExplicit, pvTerminal, ev, dcfEquity, dcfPrice, dcfUpside, yearlyCashflows };
+    }
+
+    // 3. 各通用模块渲染函数
+    function renderFormulaWorkbench(base, val, dcf) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const body = document.getElementById('formulaBody');
+      if (!body) return;
+
+      document.querySelectorAll('[data-val-tab]').forEach(btn => {
+        const active = btn.dataset.valTab === formulaState.activeTab;
+        const tone = btn.dataset.valTab === 'pe' ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-600 dark:text-amber-400';
+        btn.className = `py-1.5 px-4 rounded-lg cursor-pointer transition ${active ? `bg-white dark:bg-slate-900 shadow-sm ${tone}` : 'text-slate-500 dark:text-slate-400 hover:opacity-80'}`;
+      });
+
+      const safePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
+      const divAmount = Math.max(0, val.netProfit * (base.payoutRatio / 100));
+
+      if (formulaState.activeTab === 'dcf') {
+        const termWarn = formulaState.termGrowth >= formulaState.wacc - 0.5;
+        const equalGrowthHint = !termWarn && Math.abs(formulaState.fcfGrowth - formulaState.termGrowth) < 0.001;
+        body.innerHTML = `
+          <div class="flex-1 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-5 flex flex-col items-center justify-center gap-4 formula-box-clean">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              企业自由现金流折现公式（<span class="font-mono">FCFF = 净利 + D&amp;A − CapEx − ΔNWC</span>）
+            </div>
+            <div class="math-eq text-slate-900 dark:text-white">
+              <span class="text-sm font-bold text-slate-500 dark:text-slate-400">内在股价</span>
+              <span class="math-op">=</span>
+              <span class="frac">
+                <span class="frac-num">
+                  <span class="math-op" style="font-size:20px;">[</span>
+                  <span class="inline-flex flex-col items-center gap-1">
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+                    <span class="frac">
+                      <span class="frac-num">
+                        ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
+                        <span class="math-op">×</span>
+                        ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.8)}
+                      </span>
+                      <span class="frac-den">
+                        <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
+                        ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.8)}
+                        <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                      </span>
+                    </span>
+                  </span>
+                  <span class="math-op px-1">+</span>
+                  <span class="frac">
+                    <span class="frac-num">
+                      ${derivedChipHtml('FCFFₙ₊₁', fmtFixed(dcf.cfN1, 1) + '亿')}
+                    </span>
+                    <span class="frac-den">
+                      <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(</span>
+                      ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.8)}
+                      <span class="math-op">−</span>
+                      ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.8)}
+                      <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+r)ⁿ</span>
+                    </span>
+                  </span>
+                  <span class="math-op" style="font-size:20px;">]</span>
+                  <span class="math-op px-1">−</span>
+                  ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
+                </span>
+                <span class="frac-den">
+                  ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+                  <span class="math-op">·</span>
+                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                </span>
+              </span>
+              <span class="math-op">=</span>
+              <span class="math-res font-mono ${isDark ? 'bg-amber-950/60 text-amber-300 border border-amber-800/60' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+                <span class="text-xl">${fmtFixed(dcf.dcfPrice, 2)}</span>
+                <span class="text-xs font-semibold">元</span>
+              </span>
+            </div>
+            ${termWarn ? '<div class="text-xs text-rose-600 dark:text-rose-400 font-medium">提示：永续增长率 g∞ 已接近或超过 WACC，模型已自动保护分母 ≥ 0.4%。</div>' : ''}
+            ${equalGrowthHint ? '<div class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-1">提示：当前显性期增速 g 与永续增长率 g∞ 相等，调整显性期 n 仅改变两段现值占比，总 EV 与股价数学恒等；将 g 与 g∞ 设为不同值即可观察 n 对股价的影响。</div>' : ''}
+          </div>
+          <div class="formula-breakdown-bar rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-500 dark:text-slate-400 font-semibold">基期 FCFF₀ 拆解：</span>
+              ${derivedChipHtml('归母净利', fmtFixed(val.netProfit, 1) + '亿')}
+              <span class="math-op">+</span>
+              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.5, '亿', 'emerald', 3.8)}
+              <span class="math-op">−</span>
+              ${varChipHtml('capex', 'CapEx', formulaState.capex, 1, '亿', 'emerald', 3.8)}
+              <span class="math-op">−</span>
+              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.5, '亿', 'emerald', 3.4)}
+              <span class="math-op">=</span>
+              <span class="font-mono font-extrabold text-amber-600 dark:text-amber-400">${fmtFixed(dcf.fcff0, 1)} 亿</span>
+            </div>
+            <div class="font-mono text-slate-500 dark:text-slate-400">
+              PV(显性) <strong class="text-slate-900 dark:text-white">${fmtFixed(dcf.pvExplicit, 0)}亿</strong> · PV(终值) <strong class="text-slate-900 dark:text-white">${fmtFixed(dcf.pvTerminal, 0)}亿</strong> · 股权 <strong class="text-indigo-600 dark:text-indigo-400">${fmtFixed(dcf.dcfEquity, 0)}亿</strong>
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="flex-1 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-4 flex flex-col items-center justify-center gap-5 formula-box-clean">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              净利润相对估值公式（<span class="font-mono">目标市值 = 归母净利润 × 目标PE</span>）
+            </div>
+            <div class="math-eq text-slate-900 dark:text-white">
+              <span class="text-sm font-bold text-slate-500 dark:text-slate-400">目标股价</span>
+              <span class="math-op">=</span>
+              <span class="frac">
+                <span class="frac-num">
+                  ${derivedChipHtml('预估归母净利', fmtFixed(val.netProfit, 2) + '亿')}
+                  <span class="math-op">×</span>
+                  ${varChipHtml('targetPe', '目标 PE', base.targetPe, 0.5, 'x', 'indigo', 3.8)}
+                </span>
+                <span class="frac-den">
+                  ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+                </span>
+              </span>
+              <span class="math-op">× (1 −</span>
+              ${varChipHtml('safetyMargin', '安全边际', formulaState.safetyMargin, 1, '%', 'slate', 3.2)}
+              <span class="math-op">) =</span>
+              <span class="math-res font-mono ${isDark ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-800/60' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'}">
+                <span class="text-xl">${fmtFixed(safePrice, 2)}</span>
+                <span class="text-xs font-semibold">元</span>
+              </span>
+            </div>
+            <div class="math-eq text-slate-900 dark:text-white pt-4 border-t border-slate-200 dark:border-slate-700 w-full justify-center">
+              <span class="text-xs font-bold text-slate-500 dark:text-slate-400">对应股息率</span>
+              <span class="math-op">=</span>
+              <span class="frac">
+                <span class="frac-num">
+                  ${derivedChipHtml('EPS', fmtFixed(val.eps, 2) + '元')}
+                  <span class="math-op">×</span>
+                  ${varChipHtml('payoutRatio', '股息支付率', base.payoutRatio, 1, '%', 'emerald', 3.8)}
+                </span>
+                <span class="frac-den">
+                  ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.6)}
+                </span>
+              </span>
+              <span class="math-op">=</span>
+              <span class="math-res font-mono ${isDark ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                <span class="text-lg">${fmtFixed(val.divYieldRef, 2)}</span>
+                <span class="text-xs font-semibold">%</span>
+              </span>
+            </div>
+          </div>
+          <div class="formula-breakdown-bar rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+            <div class="flex flex-wrap items-center gap-3 font-mono">
+              <span class="text-slate-500 dark:text-slate-400 font-sans font-semibold">测算拆解：</span>
+              <span>折前目标价 <strong class="text-slate-900 dark:text-white">${fmtFixed(val.targetPrice, 2)} 元</strong></span>
+              <span>目标总市值 <strong class="text-indigo-600 dark:text-indigo-400">${fmtFixed(val.targetMarketCap, 1)} 亿</strong></span>
+              <span>预期现金分红 <strong class="text-emerald-600 dark:text-emerald-400">${fmtFixed(divAmount, 2)} 亿</strong></span>
+            </div>
+            <div class="font-mono text-slate-500 dark:text-slate-400">
+              EPS <strong class="text-slate-900 dark:text-white">${fmtFixed(val.eps, 2)}</strong> · DPS <strong class="text-emerald-600 dark:text-emerald-400">${fmtFixed(val.dps, 2)}</strong>
+            </div>
+          </div>
+        `;
+      }
+
+      // 绑定变量芯片：悬停切换右侧参数释义（移开保持）+ 滚轮微调 + 点击弹出滚轮选数器
+      body.querySelectorAll('[data-var]').forEach(chip => {
+        const key = chip.dataset.var;
+        const step = Number(chip.dataset.step);
+        const label = chip.dataset.label;
+        const unit = chip.dataset.unit || '';
+        chip.addEventListener('mouseenter', () => {
+          inspectGlossary({ key, kind: 'var', label, unit });
+        });
+        chip.addEventListener('wheel', e => {
+          e.preventDefault();
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const mult = e.shiftKey ? 5 : 1;
+          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
+        }, { passive: false });
+        chip.addEventListener('click', e => {
+          if (e.target.closest('[data-nudge]')) return;
+          openDrumPicker(chip, key, label, unit);
+        });
+        if (lastBumpedVar && key === lastBumpedVar) chip.classList.add('wheel-bump');
+      });
+
+      body.querySelectorAll('[data-derived]').forEach(chip => {
+        const key = chip.dataset.derived;
+        if (!GLOSSARY[key]) return;
+        chip.addEventListener('mouseenter', () => {
+          inspectGlossary({ key, kind: 'derived', label: key, unit: '' });
+        });
+      });
+
+      body.querySelectorAll('[data-nudge]').forEach(btn => {
+        btn.onclick = e => {
+          e.stopPropagation();
+          const key = btn.dataset.nudge;
+          const dir = Number(btn.dataset.dir);
+          const step = Number(btn.closest('[data-var]').dataset.step);
+          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step, true);
+        };
+      });
+      lastBumpedVar = null;
+
+      // 同步更新右侧固定说明面板（保持当前已查看的参数释义及其实时取值）
+      lastRenderContext = { base, val, dcf };
+      renderInspectorPanel();
+
+      // 双法交叉验证条
+      const peUpside = base.refPrice > 0 ? ((val.targetPrice - base.refPrice) / base.refPrice) * 100 : 0;
+      const forwardPe = val.netProfit > 0 ? (base.refPrice * base.totalShares) / val.netProfit : null;
+      const avg = (val.targetPrice + dcf.dcfPrice) / 2;
+      const crossBar = document.getElementById('crossCheckBar');
+      if (crossBar) {
+        crossBar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono">
+            <span>当前前瞻 PE <strong class="text-blue-600 dark:text-blue-400">${forwardPe === null ? '—' : fmtFixed(forwardPe, 2) + 'x'}</strong></span>
+            <span>PE 法目标价 <strong class="text-indigo-600 dark:text-indigo-400">${fmtFixed(val.targetPrice, 2)} 元</strong> <span class="${peUpside >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">(${peUpside >= 0 ? '+' : ''}${fmtFixed(peUpside, 1)}%)</span></span>
+            <span>DCF 内在价 <strong class="text-amber-600 dark:text-amber-400">${fmtFixed(dcf.dcfPrice, 2)} 元</strong> <span class="${dcf.dcfUpside >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">(${dcf.dcfUpside >= 0 ? '+' : ''}${fmtFixed(dcf.dcfUpside, 1)}%)</span></span>
+          </div>
+          <span class="font-mono font-bold text-slate-900 dark:text-white">两法均值：${fmtFixed(avg, 2)} 元</span>
+        `;
+      }
+
+      // DCF 专属可视化面板
+      const dcfPanel = document.getElementById('dcfVisualPanel');
+      if (dcfPanel) {
+        dcfPanel.classList.toggle('hidden', formulaState.activeTab !== 'dcf');
+        if (formulaState.activeTab === 'dcf') {
+          renderDcfVisuals(base, val.netProfit, dcf);
+        }
+      }
+    }
+
+    function renderDcfVisuals(base, netProfit, dcf) {
+      const barEl = document.getElementById('dcfBarChart');
+      const bridgeEl = document.getElementById('dcfEvBridge');
+      const tblEl = document.getElementById('dcfSensitivityTable');
+      if (!barEl || !bridgeEl || !tblEl) return;
+
+      const maxVal = Math.max(1, ...dcf.yearlyCashflows.map(r => Math.abs(r.cf)));
+      barEl.innerHTML = `
+        <div class="flex items-end gap-2 h-44 pt-4">
+          ${dcf.yearlyCashflows.map(r => {
+            const hCf = Math.max(4, Math.round((Math.abs(r.cf) / maxVal) * 100));
+            const hPv = Math.max(4, Math.round((Math.abs(r.pv) / maxVal) * 100));
+            return `
+              <div class="flex-1 flex flex-col items-center gap-1 min-w-[34px]">
+                <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">${fmtFixed(r.pv, 0)}</span>
+                <div class="w-full flex items-end justify-center gap-1 h-28">
+                  <div class="w-3 sm:w-4 rounded-t bg-slate-300 dark:bg-slate-600" style="height:${hCf}%" title="名义 FCFF: ${fmtFixed(r.cf, 1)}亿"></div>
+                  <div class="w-3 sm:w-4 rounded-t bg-amber-500" style="height:${hPv}%" title="折现 PV: ${fmtFixed(r.pv, 1)}亿"></div>
+                </div>
+                <span class="text-[10px] font-mono text-slate-600 dark:text-slate-300">Y${r.year}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="flex items-center justify-center gap-4 text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-600"></span>名义 FCFF</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>折现现值 PV</span>
+        </div>
+      `;
+
+      const scaleBase = Math.max(1, Math.abs(dcf.ev), Math.abs(dcf.dcfEquity), Math.abs(dcf.pvTerminal));
+      const bridgeRow = (label, value, cls) => {
+        const w = Math.min(100, Math.max(4, Math.round((Math.abs(value) / scaleBase) * 100)));
+        return `
+          <div class="space-y-1 text-xs">
+            <div class="flex justify-between font-mono">
+              <span class="font-sans text-slate-600 dark:text-slate-300">${label}</span>
+              <span class="font-bold text-slate-900 dark:text-white">${fmtFixed(value, 1)} 亿</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div class="h-full rounded-full ${cls}" style="width:${w}%"></div>
+            </div>
+          </div>
+        `;
+      };
+      bridgeEl.innerHTML = [
+        bridgeRow('显性预测期现值 PV(显性)', dcf.pvExplicit, 'bg-amber-500'),
+        bridgeRow('永续终值现值 PV(终值)', dcf.pvTerminal, 'bg-orange-400'),
+        bridgeRow('企业总价值 EV', dcf.ev, 'bg-indigo-500'),
+        bridgeRow('扣减净债务 (−Net Debt)', -formulaState.netDebt, 'bg-rose-400'),
+        bridgeRow('归属股东股权价值', dcf.dcfEquity, 'bg-emerald-500')
+      ].join('');
+
+      const waccSteps = [-1.0, -0.5, 0, 0.5, 1.0].map(d => Number(Math.max(2.0, formulaState.wacc + d).toFixed(1)));
+      const gSteps = [-1.0, -0.5, 0, 0.5, 1.0].map(d => Number((formulaState.termGrowth + d).toFixed(1)));
+      tblEl.innerHTML = `
+        <thead>
+          <tr class="text-[11px] font-mono text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+            <th class="py-2 px-2 text-left">WACC \\ g∞</th>
+            ${gSteps.map(g => `<th class="py-2 px-2">${fmtFixed(g, 1)}%</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs font-mono">
+          ${waccSteps.map(w => `
+            <tr>
+              <td class="py-2 px-2 text-left font-bold text-slate-700 dark:text-slate-200">${fmtFixed(w, 1)}%</td>
+              ${gSteps.map(g => {
+                const isCenter = Math.abs(w - formulaState.wacc) < 0.05 && Math.abs(g - formulaState.termGrowth) < 0.05;
+                const res = computeDcfMetrics(base, netProfit, w, g);
+                const above = res.dcfPrice >= base.refPrice;
+                const cls = isCenter
+                  ? 'bg-amber-500 text-white font-extrabold'
+                  : (above
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold');
+                return `<td class="py-2 px-2 rounded-sm ${cls}">${fmtFixed(res.dcfPrice, 2)}</td>`;
+              }).join('')}
+            </tr>
+          `).join('')}
+        </tbody>
+      `;
+    }
+
+    function renderCustomKpiCard(card, fallbackTitle) {
+      const c = card || {
+        title: fallbackTitle,
+        dotColor: 'bg-slate-400',
+        value: '—',
+        unit: '',
+        valueColor: 'text-slate-900 dark:text-white',
+        rows: []
+      };
+      return `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(c.title)}</span>
+              <span class="w-2 h-2 rounded-full ${c.dotColor || 'bg-emerald-500'}"></span>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1">
+              <span class="text-2xl font-extrabold font-mono tracking-tight ${c.valueColor || 'text-emerald-600 dark:text-emerald-400'}">${escapeHtml(c.value)}</span>
+              ${c.unit ? `<span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(c.unit)}</span>` : ''}
+            </div>
+          </div>
+          <div class="mt-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs">
+            ${(c.rows || []).map(r => `
+              <div class="flex justify-between gap-2">
+                <span class="text-slate-500 dark:text-slate-400">${escapeHtml(r.label)}</span>
+                <span class="font-mono font-semibold ${r.cls || 'text-slate-700 dark:text-slate-300'}">${escapeHtml(r.value)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKpiBoard(base, val, earnings) {
+      const currentMarketCap = base.refPrice * base.totalShares;
+      const capDiff = val.targetMarketCap - currentMarketCap;
+      const priceDiff = val.targetPrice - base.refPrice;
+      const upsidePct = base.refPrice > 0 ? (priceDiff / base.refPrice) * 100 : 0;
+      const impliedPe = val.netProfit > 0 ? currentMarketCap / val.netProfit : 0;
+      const upsideSign = upsidePct >= 0 ? '+' : '';
+      const diffSign = priceDiff >= 0 ? '+' : '';
+
+      const profitDigits = config.profitDecimals !== undefined ? config.profitDecimals : 2;
+      const capFmt = config.marketCapInt ? fmtInt : (v => fmtFixed(v, 1));
+      const npSub = earnings.netProfitSub || { label: '归母净利润', value: `${fmtFixed(val.netProfit, profitDigits)} 亿` };
+
+      const kpiGrid = document.getElementById('kpiGrid');
+      kpiGrid.innerHTML = `
+        <!-- KPI 1: 合并归母净利 -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">预计合并归母净利</span>
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1">
+              <span class="text-2xl font-extrabold font-mono tracking-tight text-slate-900 dark:text-white">${fmtFixed(val.netProfit, profitDigits)}</span>
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">亿元</span>
+            </div>
+          </div>
+          <div class="mt-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs">
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">摊薄 EPS</span>
+              <span class="font-mono font-bold text-blue-600 dark:text-blue-400">${fmtFixed(val.eps, 2)} 元</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">${escapeHtml(npSub.label)}</span>
+              <span class="font-mono font-semibold text-slate-700 dark:text-slate-300">${escapeHtml(npSub.value)}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI 2: 公司特色核心经营指标（自定义插槽） -->
+        ${renderCustomKpiCard(earnings.unitKpiCard, '核心单位盈利')}
+
+        <!-- KPI 3: 对应股息率 -->
+        <div class="bg-gradient-to-br from-emerald-50/90 to-teal-50/70 dark:from-emerald-950/40 dark:to-teal-950/30 rounded-2xl p-4 border border-emerald-200 dark:border-emerald-800/70 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-emerald-800 dark:text-emerald-300">对应股息率 (现价)</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-600 text-white">${fmtFixed(base.payoutRatio, 0)}% 分红</span>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1">
+              <span class="text-2xl font-extrabold font-mono tracking-tight text-emerald-700 dark:text-emerald-400">${fmtFixed(val.divYieldRef, 2)}%</span>
+              <span class="text-xs font-semibold text-emerald-700/80 dark:text-emerald-400/80">年化</span>
+            </div>
+          </div>
+          <div class="mt-3.5 pt-2.5 border-t border-emerald-200/60 dark:border-emerald-800/50 space-y-1 text-xs">
+            <div class="flex justify-between">
+              <span class="text-emerald-800/80 dark:text-emerald-300/80">每股股息 (DPS)</span>
+              <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300">${fmtFixed(val.dps, 2)} 元</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-emerald-800/80 dark:text-emerald-300/80">目标PE价股息率</span>
+              <span class="font-mono font-semibold text-emerald-800 dark:text-emerald-200">${fmtFixed(val.divYieldTarget, 2)}%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI 4: 公司特色核心弹性指标（自定义插槽） -->
+        ${renderCustomKpiCard(earnings.elasticityKpiCard, '核心变量弹性')}
+
+        <!-- KPI 5: 目标 PE 总市值 -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">目标 PE 总市值</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">${fmtFixed(base.targetPe, 1)}x PE</span>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1">
+              <span class="text-2xl font-extrabold font-mono tracking-tight text-indigo-600 dark:text-indigo-400">${capFmt(val.targetMarketCap)}</span>
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">亿元</span>
+            </div>
+          </div>
+          <div class="mt-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs">
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">参考总市值</span>
+              <span class="font-mono font-semibold text-slate-700 dark:text-slate-300">${capFmt(currentMarketCap)} 亿</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">市值增量</span>
+              <span class="font-mono font-bold ${capDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${capDiff >= 0 ? '+' : ''}${capFmt(capDiff)} 亿</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI 6: 目标 PE 对应股价 -->
+        <div class="bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl p-4 shadow-md flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-blue-100">目标 PE 对应股价</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/20 text-white">${upsideSign}${fmtFixed(upsidePct, 1)}%</span>
+            </div>
+            <div class="mt-2 flex items-baseline gap-1">
+              <span class="text-2xl font-extrabold font-mono tracking-tight text-white">${fmtFixed(val.targetPrice, 2)}</span>
+              <span class="text-xs font-semibold text-blue-100">元/股</span>
+            </div>
+          </div>
+          <div class="mt-3.5 pt-2.5 border-t border-white/15 space-y-1 text-xs">
+            <div class="flex justify-between">
+              <span class="text-blue-100">潜在空间</span>
+              <span class="font-mono font-bold text-white">${upsideSign}${fmtFixed(upsidePct, 1)}% (${diffSign}${fmtFixed(priceDiff, 2)}元)</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-blue-100">现价隐含 PE</span>
+              <span class="font-mono font-semibold text-blue-100">${impliedPe > 0 ? fmtFixed(impliedPe, 1) + 'x' : 'N/A'}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDividendChart(base, val) {
+      document.getElementById('chartDpsLabel').textContent = fmtFixed(val.dps, 2);
+      document.getElementById('chartRefPriceLabel').textContent = fmtFixed(base.refPrice, 2);
+      document.getElementById('chartRefYieldLabel').textContent = fmtFixed(val.divYieldRef, 2) + '%';
+
+      const container = document.getElementById('dividendChartContainer');
+      const cardsContainer = document.getElementById('dividendYieldCards');
+      const isDark = document.documentElement.classList.contains('dark');
+
+      const yieldTicks = [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0];
+      const points = yieldTicks.map(y => {
+        const price = val.dps > 0 ? val.dps / (y / 100) : 0;
+        const impliedPe = val.eps > 0 ? price / val.eps : 0;
+        return { yieldPct: y, price, impliedPe };
+      });
+
+      cardsContainer.innerHTML = points.map(pt => {
+        const diffPct = base.refPrice > 0 ? ((pt.price - base.refPrice) / base.refPrice) * 100 : 0;
+        const diffCls = diffPct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+        const clickablePe = Math.min(30.0, Math.max(2.0, Number(pt.impliedPe.toFixed(1))));
+        return `
+          <button type="button" data-select-pe="${clickablePe}" class="p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/70 dark:bg-slate-800/60 dark:hover:bg-emerald-950/40 border border-slate-200/80 dark:border-slate-700/70 text-left transition-colors group cursor-pointer">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="font-bold text-emerald-700 dark:text-emerald-400">股息率 ${fmtFixed(pt.yieldPct, 1)}%</span>
+              <span class="text-slate-400">${fmtFixed(pt.impliedPe, 1)}x PE</span>
+            </div>
+            <div class="text-sm sm:text-base font-extrabold font-mono text-slate-900 dark:text-white mt-1">
+              ${fmtFixed(pt.price, 2)} <span class="text-[11px] font-normal text-slate-400">元</span>
+            </div>
+            <div class="text-[11px] font-mono font-semibold ${diffCls} mt-0.5">
+              ${diffPct >= 0 ? '+' : ''}${fmtFixed(diffPct, 1)}%
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      cardsContainer.querySelectorAll('[data-select-pe]').forEach(btn => {
+        btn.onclick = () => selectTargetPe(Number(btn.dataset.selectPe));
+      });
+
+      if (val.dps <= 0) {
+        container.innerHTML = `
+          <div class="h-56 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-sm text-slate-500">
+            当前每股股息为 0 元（请调高归母净利润或将股息支付率调至大于 0%）
+          </div>
+        `;
+        return;
+      }
+
+      const width = 920;
+      const height = 310;
+      const padLeft = 68;
+      const padRight = 36;
+      const padTop = 30;
+      const padBottom = 46;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      const xMin = 3.0;
+      const xMax = 10.0;
+      const maxCurvePrice = points[0].price;
+      const rawYMax = Math.max(maxCurvePrice, base.refPrice * 1.15, 10);
+      const yMax = Math.ceil(rawYMax / 10) * 10;
+      const yMin = 0;
+
+      const toX = yieldPct => padLeft + ((yieldPct - xMin) / (xMax - xMin)) * plotW;
+      const toY = price => padTop + plotH - ((price - yMin) / (yMax - yMin)) * plotH;
+
+      const curveCoords = [];
+      for (let y = xMin; y <= xMax + 0.001; y += 0.1) {
+        const p = val.dps / (y / 100);
+        curveCoords.push(`${toX(y).toFixed(1)},${toY(p).toFixed(1)}`);
+      }
+      const linePath = 'M ' + curveCoords.join(' L ');
+      const areaPath = `${linePath} L ${toX(xMax).toFixed(1)},${toY(0).toFixed(1)} L ${toX(xMin).toFixed(1)},${toY(0).toFixed(1)} Z`;
+
+      let yGridHtml = '';
+      for (let i = 0; i <= 5; i++) {
+        const v = (yMax / 5) * i;
+        const yPos = toY(v);
+        yGridHtml += `
+          <line x1="${padLeft}" y1="${yPos}" x2="${width - padRight}" y2="${yPos}" stroke="${isDark ? '#1e293b' : '#e2e8f0'}" stroke-dasharray="4 4" stroke-width="1" />
+          <text x="${padLeft - 10}" y="${yPos + 4}" text-anchor="end" fill="${isDark ? '#94a3b8' : '#64748b'}" font-size="11" font-family="JetBrains Mono, monospace">${fmtFixed(v, 1)}</text>
+        `;
+      }
+
+      let xGridHtml = '';
+      yieldTicks.forEach(tick => {
+        const xPos = toX(tick);
+        xGridHtml += `
+          <line x1="${xPos}" y1="${padTop}" x2="${xPos}" y2="${padTop + plotH}" stroke="${isDark ? '#1e293b' : '#f1f5f9'}" stroke-width="1" />
+          <text x="${xPos}" y="${padTop + plotH + 20}" text-anchor="middle" fill="${isDark ? '#94a3b8' : '#475569'}" font-size="11" font-weight="bold" font-family="JetBrains Mono, monospace">${fmtFixed(tick, 1)}%</text>
+        `;
+      });
+
+      const refY = toY(base.refPrice);
+      const refInRange = val.divYieldRef >= xMin && val.divYieldRef <= xMax;
+      const refX = toX(Math.min(xMax, Math.max(xMin, val.divYieldRef)));
+      let refLineHtml = '';
+      if (base.refPrice <= yMax) {
+        refLineHtml += `
+          <line x1="${padLeft}" y1="${refY}" x2="${width - padRight}" y2="${refY}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <rect x="${width - padRight - 148}" y="${Math.max(padTop, refY - 22)}" width="144" height="18" rx="4" fill="#f59e0b" />
+          <text x="${width - padRight - 76}" y="${Math.max(padTop + 12, refY - 10)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="bold" font-family="JetBrains Mono, monospace">
+            现价 ${fmtFixed(base.refPrice, 2)}元 (${fmtFixed(val.divYieldRef, 2)}%)
+          </text>
+        `;
+        if (refInRange) {
+          refLineHtml += `<circle cx="${refX}" cy="${refY}" r="6" fill="#f59e0b" stroke="#ffffff" stroke-width="2" />`;
+        }
+      }
+
+      let nodesHtml = '';
+      points.forEach((pt, idx) => {
+        const cx = toX(pt.yieldPct);
+        const cy = toY(pt.price);
+        const labelOffsetY = idx === 0 ? 18 : -11;
+        nodesHtml += `
+          <g>
+            <circle cx="${cx}" cy="${cy}" r="5" fill="#059669" stroke="#ffffff" stroke-width="2" />
+            <rect x="${cx - 24}" y="${cy + labelOffsetY - 11}" width="48" height="15" rx="4" fill="${isDark ? '#064e3b' : '#ecfdf5'}" stroke="${isDark ? '#059669' : '#a7f3d0'}" stroke-width="1" />
+            <text x="${cx}" y="${cy + labelOffsetY}" text-anchor="middle" fill="${isDark ? '#6ee7b7' : '#065f46'}" font-size="10.5" font-weight="bold" font-family="JetBrains Mono, monospace">${fmtFixed(pt.price, 2)}</text>
+          </g>
+        `;
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none">
+          <defs>
+            <linearGradient id="divAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="#10b981" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          ${yGridHtml}
+          ${xGridHtml}
+          <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
+          <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
+          <text x="16" y="${padTop + plotH / 2}" transform="rotate(-90, 16, ${padTop + plotH / 2})" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">对应合理股价 (元/股)</text>
+          <text x="${padLeft + plotW / 2}" y="${height - 6}" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">预期股息率 X 轴 (%)</text>
+          <path d="${areaPath}" fill="url(#divAreaGrad)" />
+          <path d="${linePath}" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" />
+          ${refLineHtml}
+          ${nodesHtml}
+        </svg>
+      `;
+    }
+
+    function renderWaterfall(earnings) {
+      const rightBadgeEl = document.getElementById('waterfallRightBadge');
+      if (rightBadgeEl && earnings.waterfallRightBadge !== undefined) {
+        rightBadgeEl.textContent = earnings.waterfallRightBadge;
+      }
+
+      const stepSection = document.getElementById('stepCardsSection');
+      const stepGrid = document.getElementById('stepCardsGrid');
+      const steps = earnings.stepCards || [];
+      if (stepSection && stepGrid) {
+        stepSection.classList.toggle('hidden', steps.length === 0);
+        stepGrid.innerHTML = steps.map(s => {
+          const isHighlight = s.highlight;
+          const cardCls = isHighlight
+            ? 'p-3.5 rounded-xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/70'
+            : 'p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70';
+          const titleCls = isHighlight ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400';
+          const valCls = s.valCls || (isHighlight ? 'text-blue-700 dark:text-blue-300' : 'text-slate-900 dark:text-white');
+          const subCls = s.subCls || (isHighlight ? 'text-blue-600/80 dark:text-blue-400' : 'text-slate-400');
+          return `
+            <div class="${cardCls}">
+              <div class="text-[11px] font-semibold ${titleCls}">${escapeHtml(s.title)}</div>
+              <div class="text-base sm:text-lg font-extrabold font-mono ${valCls} mt-1">${escapeHtml(s.value)}</div>
+              <div class="text-[11px] font-mono ${subCls} mt-0.5">${escapeHtml(s.sub || '')}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const rows = earnings.waterfallRows || [];
+      const maxScale = Math.max(Number(earnings.waterfallMaxScale) || 1, 1);
+      const container = document.getElementById('waterfallContainer');
+      container.innerHTML = rows.map(row => {
+        const leftPct = Math.min(100, Math.max(0, (row.start / maxScale) * 100));
+        const widthPct = Math.min(100 - leftPct, Math.max(row.width > 0 ? 0.8 : 0, (row.width / maxScale) * 100));
+
+        let barColor = 'bg-blue-600';
+        let textColor = 'text-slate-800 dark:text-slate-200';
+        let rowBg = '';
+        if (row.type === 'gas' || row.type === 'cyan') {
+          barColor = 'bg-cyan-500';
+          textColor = 'text-cyan-600 dark:text-cyan-400';
+        } else if (row.type === 'minus') {
+          barColor = 'bg-rose-500';
+          textColor = 'text-rose-600 dark:text-rose-400';
+        } else if (row.type === 'plus') {
+          barColor = 'bg-emerald-500';
+          textColor = 'text-emerald-600 dark:text-emerald-400';
+        } else if (row.type === 'final') {
+          barColor = 'bg-gradient-to-r from-emerald-500 to-teal-500';
+          textColor = 'text-emerald-600 dark:text-emerald-400 font-extrabold';
+          rowBg = 'bg-emerald-50/60 dark:bg-emerald-950/25 rounded-xl px-2.5 py-1.5 -mx-2.5';
+        }
+
+        return `
+          <div class="grid grid-cols-12 items-center gap-2 sm:gap-4 ${rowBg}">
+            <div class="col-span-5 sm:col-span-4 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 truncate" title="${escapeHtml(row.label)}">
+              ${escapeHtml(row.label)}
+            </div>
+            <div class="col-span-4 sm:col-span-6 h-5 bg-slate-100 dark:bg-slate-800 rounded-md relative overflow-hidden">
+              <div class="h-full ${barColor} rounded-md transition-all duration-300" style="margin-left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;"></div>
+            </div>
+            <div class="col-span-3 sm:col-span-2 text-right font-mono text-xs sm:text-sm font-bold ${textColor}">
+              ${escapeHtml(row.valText)}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPeTable(base, val) {
+      document.getElementById('tableEpsBadge').textContent = fmtFixed(val.eps, 2) + ' 元';
+      document.getElementById('tableRefPriceBadge').textContent = fmtFixed(base.refPrice, 2) + ' 元';
+
+      const peLevels = (Array.isArray(config.peValuationBands) && config.peValuationBands.length > 0)
+        ? config.peValuationBands
+        : DEFAULT_PE_BANDS;
+      const capFmt = config.marketCapInt ? fmtInt : (v => fmtFixed(v, 1));
+
+      const tbody = document.getElementById('peTableBody');
+      tbody.innerHTML = peLevels.map(item => {
+        const cap = val.netProfit * item.pe;
+        const price = base.totalShares > 0 ? cap / base.totalShares : 0;
+        const yieldAtTarget = price > 0 ? (val.dps / price) * 100 : 0;
+        const upside = base.refPrice > 0 ? ((price - base.refPrice) / base.refPrice) * 100 : 0;
+        const isCurrent = Math.abs(base.targetPe - item.pe) < 0.01;
+
+        const rowClass = isCurrent
+          ? 'bg-blue-50/90 dark:bg-blue-950/40 border-l-4 border-l-blue-600 cursor-pointer transition-colors'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition-colors';
+        const upsideClass = upside >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+        const badgeHtml = isCurrent
+          ? '<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-600 text-white">当前选中</span>'
+          : '';
+
+        return `
+          <tr data-pe-row="${item.pe}" class="${rowClass}">
+            <td class="py-3.5 px-4 sm:px-6 font-mono font-bold ${isCurrent ? 'text-blue-700 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}">
+              ${fmtFixed(item.pe, 1)}x${badgeHtml}
+            </td>
+            <td class="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">${fmtFixed(val.eps, 2)} 元</td>
+            <td class="py-3.5 px-4 text-right font-mono font-semibold text-slate-800 dark:text-slate-200">${capFmt(cap)} 亿</td>
+            <td class="py-3.5 px-4 text-right font-mono font-extrabold ${isCurrent ? 'text-blue-700 dark:text-blue-300 text-base' : 'text-slate-900 dark:text-white'}">${fmtFixed(price, 2)} 元</td>
+            <td class="py-3.5 px-4 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">${fmtFixed(yieldAtTarget, 2)}%</td>
+            <td class="py-3.5 px-4 text-right font-mono font-bold ${upsideClass}">${upside >= 0 ? '+' : ''}${fmtFixed(upside, 1)}%</td>
+            <td class="py-3.5 px-4 sm:px-6 text-xs sm:text-sm ${isCurrent ? 'font-semibold text-blue-800 dark:text-blue-200' : 'text-slate-500 dark:text-slate-400'}">${escapeHtml(item.desc)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('[data-pe-row]').forEach(tr => {
+        tr.onclick = () => selectTargetPe(Number(tr.dataset.peRow));
+      });
+    }
+
+    function renderSensitivityMatrix(base, earnings) {
+      const mCfg = config.sensitivityMatrix;
+      if (!mCfg) return;
+      const table = document.getElementById('sensitivityMatrixTable');
+      if (!table) return;
+
+      const basePeList = mCfg.peCols || [5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0];
+      const peSet = new Set(basePeList);
+      peSet.add(Number(base.targetPe.toFixed(1)));
+      const peCols = Array.from(peSet).sort((a, b) => a - b);
+
+      const curRowVal = typeof mCfg.getCurrentRowValue === 'function' ? mCfg.getCurrentRowValue(base, earnings) : null;
+      const rowTol = mCfg.rowMatchTolerance !== undefined ? mCfg.rowMatchTolerance : 0.01;
+      const rowValues = mCfg.getRows(base, earnings, curRowVal);
+      const isDark = document.documentElement.classList.contains('dark');
+      const fmtProfit = mCfg.formatProfit || (v => `${fmtFixed(v, 1)}亿`);
+
+      let theadHtml = `
+        <thead>
+          <tr class="bg-slate-100/90 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200">
+            <th class="py-3 px-3 sm:px-4 text-left sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 min-w-[125px]">
+              ${escapeHtml(mCfg.rowAxisLabel || '核心变量 \\ PE倍数')}
+            </th>
+      `;
+      peCols.forEach(pe => {
+        const isSelectedPe = Math.abs(pe - base.targetPe) < 0.01;
+        theadHtml += `<th class="py-3 px-2.5 font-mono min-w-[86px] ${isSelectedPe ? 'bg-blue-600 text-white' : ''}">${fmtFixed(pe, 1)}x</th>`;
+      });
+      theadHtml += '</tr></thead>';
+
+      let tbodyHtml = '<tbody class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">';
+      rowValues.forEach((rowVal, rIdx) => {
+        const isSelectedRow = curRowVal !== null && Math.abs(rowVal - curRowVal) <= rowTol;
+        const rowHeaderBg = isSelectedRow
+          ? 'bg-blue-600 text-white font-extrabold'
+          : 'bg-slate-50/95 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 font-bold';
+        const rowLabel = mCfg.formatRowHeader ? mCfg.formatRowHeader(rowVal) : String(rowVal);
+
+        tbodyHtml += `
+          <tr>
+            <td class="py-2.5 px-3 sm:px-4 text-left font-mono sticky left-0 z-10 border-r border-slate-200 dark:border-slate-700 ${rowHeaderBg}">
+              ${escapeHtml(rowLabel)}
+            </td>
+        `;
+
+        peCols.forEach(pe => {
+          const cellProfit = mCfg.evalNetProfit(base, rowVal);
+          const cellPrice = base.totalShares > 0 ? (cellProfit * pe) / base.totalShares : 0;
+          const upsideRatio = base.refPrice > 0 ? (cellPrice - base.refPrice) / base.refPrice : 0;
+          const isIntersection = isSelectedRow && Math.abs(pe - base.targetPe) < 0.01;
+
+          let cellStyle = '';
+          let priceTextClass = 'text-slate-900 dark:text-white';
+          let profitTextClass = 'text-slate-500 dark:text-slate-400';
+
+          if (isIntersection) {
+            cellStyle = 'background-color: #2563eb;';
+            priceTextClass = 'text-white';
+            profitTextClass = 'text-blue-100';
+          } else if (upsideRatio >= 0) {
+            const alpha = Math.min(0.42, 0.06 + upsideRatio * 0.28);
+            cellStyle = isDark
+              ? `background-color: rgba(16, 185, 129, ${alpha.toFixed(3)});`
+              : `background-color: rgba(16, 185, 129, ${(alpha * 0.85).toFixed(3)});`;
+            priceTextClass = isDark ? 'text-emerald-200' : 'text-emerald-950';
+            profitTextClass = isDark ? 'text-emerald-300/80' : 'text-emerald-800/80';
+          } else {
+            const alpha = Math.min(0.42, 0.06 + Math.abs(upsideRatio) * 0.45);
+            cellStyle = isDark
+              ? `background-color: rgba(244, 63, 94, ${alpha.toFixed(3)});`
+              : `background-color: rgba(244, 63, 94, ${(alpha * 0.85).toFixed(3)});`;
+            priceTextClass = isDark ? 'text-rose-200' : 'text-rose-950';
+            profitTextClass = isDark ? 'text-rose-300/80' : 'text-rose-800/80';
+          }
+
+          const ringClass = isIntersection ? 'ring-2 ring-inset ring-white shadow-inner' : 'hover:opacity-85';
+          tbodyHtml += `
+            <td data-m-row="${rIdx}" data-m-pe="${pe}" style="${cellStyle}" class="py-2 px-2 font-mono cursor-pointer transition-all ${ringClass}" title="点击切换至 ${escapeHtml(rowLabel)} · ${fmtFixed(pe, 1)}x PE">
+              <div class="text-xs sm:text-sm font-extrabold leading-tight ${priceTextClass}">${fmtFixed(cellPrice, 2)}</div>
+              <div class="text-[11px] leading-tight mt-0.5 ${profitTextClass}">${escapeHtml(fmtProfit(cellProfit))}</div>
+            </td>
+          `;
+        });
+        tbodyHtml += '</tr>';
+      });
+      tbodyHtml += '</tbody>';
+      table.innerHTML = theadHtml + tbodyHtml;
+
+      table.querySelectorAll('[data-m-row]').forEach(td => {
+        td.onclick = () => {
+          const rowVal = rowValues[Number(td.dataset.mRow)];
+          const pe = Number(td.dataset.mPe);
+          setBaseParams({ targetPe: pe });
+          if (typeof mCfg.onSelectCell === 'function') {
+            mCfg.onSelectCell(rowVal, pe, api);
+          }
+          recalculate();
+          const label = mCfg.formatRowHeader ? mCfg.formatRowHeader(rowVal) : String(rowVal);
+          showToast(`已切换至：${label} · ${fmtFixed(pe, 1)}x PE`);
+        };
+      });
+    }
+
+    function selectTargetPe(pe) {
+      setBaseParams({ targetPe: pe });
+      recalculate();
+    }
+
+    // 4. 数字滚轮选数器（FLIP 动画）
+    const drumBackdrop = document.getElementById('drumBackdrop');
+    const drumDialog = document.getElementById('drumDialog');
+    const drumTitleEl = document.getElementById('drumTitle');
+    const drumUnitTagEl = document.getElementById('drumUnitTag');
+    const drumDescEl = document.getElementById('drumDesc');
+    const drumColsEl = document.getElementById('drumCols');
+    const drumSignBtn = document.getElementById('drumSignBtn');
+    const drumDirectInput = document.getElementById('drumDirectInput');
+    const drumDirectUnit = document.getElementById('drumDirectUnit');
+
+    function valueToDigits(val, cfg) {
+      const sign = (cfg.allowNeg && val < 0) ? -1 : 1;
+      const abs = Math.abs(Number(val) || 0);
+      const maxAbs = Math.pow(10, cfg.intDigits) - Math.pow(10, -cfg.decDigits);
+      const fixed = Math.min(maxAbs, abs).toFixed(cfg.decDigits);
+      const [intRaw, decRaw = ''] = fixed.split('.');
+      const intPart = intRaw.padStart(cfg.intDigits, '0').slice(-cfg.intDigits);
+      const decPart = decRaw.padEnd(cfg.decDigits, '0').slice(0, cfg.decDigits);
+      return { sign, digits: [...intPart, ...decPart].map(Number) };
+    }
+
+    function digitsToValue(sign, digits, cfg) {
+      const intStr = digits.slice(0, cfg.intDigits).join('');
+      const decStr = cfg.decDigits > 0 ? '.' + digits.slice(cfg.intDigits).join('') : '';
+      return Number((parseFloat(intStr + decStr) * sign).toFixed(cfg.decDigits));
+    }
+
+    function renderDrumColumns() {
+      if (!drumCtx) return;
+      const { cfg, digits, sign } = drumCtx;
+      drumSignBtn.classList.toggle('hidden', !cfg.allowNeg);
+      drumSignBtn.textContent = sign < 0 ? '−' : '+';
+      let html = '';
+      digits.forEach((d, idx) => {
+        const isInt = idx < cfg.intDigits;
+        const lbl = isInt ? (PLACE_LABELS_INT[cfg.intDigits - 1 - idx] || '') : (PLACE_LABELS_DEC[idx - cfg.intDigits] || '');
+        const prev = (d + 1) % 10;
+        const next = (d + 9) % 10;
+        if (cfg.decDigits > 0 && idx === cfg.intDigits) html += '<span class="drum-dot">.</span>';
+        html += `
+          <div class="drum-col" data-dcol="${idx}">
+            <span class="drum-col-lbl">${lbl}</span>
+            <button type="button" class="drum-arrow" data-darrow="${idx}" data-dir="1" aria-label="加一">▲</button>
+            <div class="drum-wheel font-mono" data-dwheel="${idx}">
+              <div class="drum-slot adj" data-dset="${idx}" data-val="${prev}">${prev}</div>
+              <div class="drum-slot cur">${d}</div>
+              <div class="drum-slot adj" data-dset="${idx}" data-val="${next}">${next}</div>
+            </div>
+            <button type="button" class="drum-arrow" data-darrow="${idx}" data-dir="-1" aria-label="减一">▼</button>
+          </div>
+        `;
+      });
+      drumColsEl.innerHTML = html;
+      const curVal = digitsToValue(sign, digits, cfg);
+      if (document.activeElement !== drumDirectInput) drumDirectInput.value = curVal;
+
+      drumColsEl.querySelectorAll('[data-dwheel]').forEach(w => {
+        w.addEventListener('wheel', e => {
+          e.preventDefault();
+          const idx = Number(w.dataset.dwheel);
+          const dir = e.deltaY < 0 ? 1 : -1;
+          drumCtx.digits[idx] = (drumCtx.digits[idx] + dir + 10) % 10;
+          renderDrumColumns();
+        }, { passive: false });
+      });
+      drumColsEl.querySelectorAll('[data-darrow]').forEach(b => {
+        b.onclick = () => {
+          const idx = Number(b.dataset.darrow);
+          drumCtx.digits[idx] = (drumCtx.digits[idx] + Number(b.dataset.dir) + 10) % 10;
+          renderDrumColumns();
+        };
+      });
+      drumColsEl.querySelectorAll('[data-dset]').forEach(s => {
+        s.onclick = () => {
+          drumCtx.digits[Number(s.dataset.dset)] = Number(s.dataset.val);
+          renderDrumColumns();
+        };
+      });
+    }
+
+    function openDrumPicker(chipEl, key, label, unit) {
+      const cfg = VAR_CONFIG[key] || { intDigits: 5, decDigits: 2, allowNeg: false };
+      const originRect = chipEl.getBoundingClientRect();
+      const { sign, digits } = valueToDigits(getFormulaVarValue(key), cfg);
+      drumCtx = { key, cfg, sign, digits, originRect };
+      drumTitleEl.textContent = label;
+      drumUnitTagEl.textContent = unit || '数值';
+      drumDirectUnit.textContent = unit || '';
+      drumDescEl.textContent = `共 ${cfg.intDigits} 位整数${cfg.decDigits ? ` + ${cfg.decDigits} 位小数` : ''}，每列 0–9 可滚轮滑动或下方直接键盘输入`;
+      renderDrumColumns();
+      drumBackdrop.classList.add('open');
+      drumDialog.style.transition = 'none';
+      const targetRect = drumDialog.getBoundingClientRect();
+      const dx = (originRect.left + originRect.width / 2) - (targetRect.left + targetRect.width / 2);
+      const dy = (originRect.top + originRect.height / 2) - (targetRect.top + targetRect.height / 2);
+      const scale = Math.max(0.18, Math.min(0.45, originRect.width / Math.max(1, targetRect.width)));
+      drumDialog.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+      drumDialog.style.opacity = '0.2';
+      drumDialog.getBoundingClientRect();
+      drumDialog.style.transition = '';
+      drumBackdrop.classList.add('visible');
+      drumDialog.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      drumDialog.style.opacity = '1';
+    }
+
+    function closeDrumPicker(commit = false) {
+      if (!drumCtx) return;
+      const ctx = drumCtx;
+      drumCtx = null;
+      if (commit) {
+        const directParsed = parseFloat(drumDirectInput.value);
+        const finalVal = !isNaN(directParsed) ? directParsed : digitsToValue(ctx.sign, ctx.digits, ctx.cfg);
+        setFormulaVarValue(ctx.key, finalVal, true);
+      }
+      const targetRect = drumDialog.getBoundingClientRect();
+      const latestChip = document.querySelector(`[data-var="${ctx.key}"]`);
+      const rect = latestChip ? latestChip.getBoundingClientRect() : ctx.originRect;
+      const dx = (rect.left + rect.width / 2) - (targetRect.left + targetRect.width / 2);
+      const dy = (rect.top + rect.height / 2) - (targetRect.top + targetRect.height / 2);
+      const scale = Math.max(0.16, Math.min(0.4, rect.width / Math.max(1, targetRect.width)));
+      drumBackdrop.classList.remove('visible');
+      drumDialog.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+      drumDialog.style.opacity = '0';
+      setTimeout(() => {
+        if (!drumCtx) {
+          drumBackdrop.classList.remove('open');
+          drumDialog.style.transform = '';
+          drumDialog.style.opacity = '';
+        }
+      }, 240);
+    }
+
+    drumSignBtn.onclick = () => { if (!drumCtx) return; drumCtx.sign *= -1; renderDrumColumns(); };
+    drumDirectInput.addEventListener('input', () => {
+      if (!drumCtx) return;
+      const parsed = parseFloat(drumDirectInput.value);
+      if (isNaN(parsed)) return;
+      const { sign, digits } = valueToDigits(parsed, drumCtx.cfg);
+      drumCtx.sign = sign;
+      drumCtx.digits = digits;
+      renderDrumColumns();
+    });
+    drumDirectInput.addEventListener('keydown', e => { if (e.key === 'Enter') closeDrumPicker(true); });
+    document.getElementById('drumConfirmBtn').onclick = () => closeDrumPicker(true);
+    document.getElementById('drumCancelBtn').onclick = () => closeDrumPicker(false);
+    document.getElementById('drumCloseBtn').onclick = () => closeDrumPicker(false);
+    drumBackdrop.addEventListener('click', e => { if (e.target === drumBackdrop) closeDrumPicker(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && drumCtx) closeDrumPicker(false); });
+
+    // 5. 主重算链路
+    function recalculate(options = {}) {
+      const shouldPersist = options.persist !== false;
+      if (shouldPersist) {
+        hasUserEdited = true;
+      }
+
+      const base = getBaseParams();
+      const earnings = config.computeEarnings(base, api) || { netProfit: 0 };
+      const netProfit = Number(earnings.netProfit) || 0;
+      const eps = base.totalShares > 0 ? netProfit / base.totalShares : 0;
+      const targetMarketCap = netProfit * base.targetPe;
+      const targetPrice = base.totalShares > 0 ? targetMarketCap / base.totalShares : 0;
+      const payoutDecimal = Math.max(0, base.payoutRatio) / 100;
+      const dps = Math.max(0, eps * payoutDecimal);
+      const divYieldRef = base.refPrice > 0 ? (dps / base.refPrice) * 100 : 0;
+      const divYieldTarget = targetPrice > 0 ? (dps / targetPrice) * 100 : 0;
+
+      const val = {
+        netProfit,
+        eps,
+        targetMarketCap,
+        targetPrice,
+        dps,
+        divYieldRef,
+        divYieldTarget
+      };
+      const dcf = computeDcfMetrics(base, netProfit);
+
+      renderFormulaWorkbench(base, val, dcf);
+      renderKpiBoard(base, val, earnings);
+      renderDividendChart(base, val);
+      renderWaterfall(earnings);
+      renderPeTable(base, val);
+      renderSensitivityMatrix(base, earnings);
+
+      if (shouldPersist) {
+        saveAllState(true);
+      }
+
+      try {
+        const currentMarketCap = base.refPrice * base.totalShares;
+        const forwardPe = netProfit > 0 ? currentMarketCap / netProfit : null;
+        localStorage.setItem(VALUATION_EST_KEY, JSON.stringify({
+          code: stockCode,
+          netProfit: Number(netProfit.toFixed(4)),
+          totalShares: Number(base.totalShares.toFixed(4)),
+          refPrice: Number(base.refPrice.toFixed(4)),
+          forwardPe: forwardPe === null ? null : Number(forwardPe.toFixed(3)),
+          peTargetPrice: Number(targetPrice.toFixed(3)),
+          dcfPrice: Number(dcf.dcfPrice.toFixed(3)),
+          updatedAt: new Date().toISOString()
+        }));
+      } catch (e) {}
+    }
+
+    // 7. 绑定公共事件
+    document.getElementById('themeToggleBtn').onclick = () => {
+      const htmlEl = document.documentElement;
+      const nextTheme = htmlEl.classList.contains('dark') ? 'light' : 'dark';
+      htmlEl.classList.remove('dark', 'light');
+      htmlEl.classList.add(nextTheme);
+      try { localStorage.setItem(THEME_STORAGE_KEY, nextTheme); } catch (e) {}
+      recalculate({ persist: false });
+    };
+
+    document.getElementById('totalSharesInput').addEventListener('input', () => recalculate());
+    document.getElementById('refPriceInput').addEventListener('input', () => recalculate());
+
+    document.querySelectorAll('[data-val-tab]').forEach(btn => {
+      btn.onclick = () => {
+        activeInspector = null;
+        formulaState.activeTab = btn.dataset.valTab === 'dcf' ? 'dcf' : 'pe';
+        recalculate();
+      };
+    });
+
+    document.getElementById('resetFormulaBtn').onclick = () => {
+      Object.assign(formulaState, dcfDefaults);
+      setBaseParams({ targetPe: baseDefaults.targetPe, payoutRatio: baseDefaults.payoutRatio });
+      recalculate();
+      showToast('已重置估值公式参数');
+    };
+
+    document.getElementById('resetAllBtn').onclick = () => {
+      if (diskSaveTimer) {
+        clearTimeout(diskSaveTimer);
+        diskSaveTimer = null;
+      }
+      pendingDiskPayload = null;
+      hasUserEdited = true;
+      lastLoadedUpdatedAt = '';
+      try {
+        localStorage.removeItem(UNIFIED_STORAGE_KEY);
+        localStorage.removeItem(BASE_STORAGE_KEY);
+        localStorage.removeItem(FORMULA_STORAGE_KEY);
+      } catch (e) {}
+      if (typeof location === 'undefined' || location.protocol !== 'file:') {
+        fetch(STATE_API_URL, { method: 'DELETE', keepalive: true }).catch(() => {});
+      }
+      setBaseParams(baseDefaults);
+      Object.assign(formulaState, dcfDefaults);
+      if (typeof config.onResetCustom === 'function') {
+        config.onResetCustom(api);
+      }
+      recalculate({ persist: false });
+      showToast('已重置为基准默认参数并清空本地缓存');
+    };
+
+    // 页面离开或关闭前，若有尚未刷盘的防抖参数，立即通过 sendBeacon 落盘
+    window.addEventListener('beforeunload', () => {
+      if (pendingDiskPayload && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+        try {
+          const blob = new Blob([JSON.stringify(pendingDiskPayload)], { type: 'application/json' });
+          navigator.sendBeacon(STATE_API_URL, blob);
+          pendingDiskPayload = null;
+        } catch (e) {}
+      }
+    });
+
+    // 对公司适配脚本暴露的简洁 API
+    const api = {
+      fmtInt,
+      fmtFixed,
+      showToast,
+      recalculate,
+      selectTargetPe,
+      getBaseParams,
+      setBaseParams,
+      bindSliderPair(key, onAfterChange) {
+        const inp = document.getElementById(`${key}Input`);
+        const sld = document.getElementById(`${key}Slider`);
+        if (sld && inp) {
+          sld.addEventListener('input', () => {
+            inp.value = sld.value;
+            if (onAfterChange) onAfterChange(parseFloat(sld.value));
+            recalculate();
+          });
+          inp.addEventListener('input', () => {
+            const v = parseFloat(inp.value);
+            if (!isNaN(v)) {
+              sld.value = Math.min(parseFloat(sld.max), Math.max(parseFloat(sld.min), v));
+              if (onAfterChange) onAfterChange(v);
+            }
+            recalculate();
+          });
+        }
+      },
+      setSliderPairValue(key, val) {
+        const inp = document.getElementById(`${key}Input`);
+        const sld = document.getElementById(`${key}Slider`);
+        if (inp) inp.value = val;
+        if (sld) {
+          const v = parseFloat(val);
+          if (!isNaN(v)) sld.value = Math.min(parseFloat(sld.max), Math.max(parseFloat(sld.min), v));
+        }
+      }
+    };
+
+    // 8. 启动初始化（先恢复主题与本地缓存，再异步核对磁盘持久化文件）
+    try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        document.documentElement.classList.remove('dark', 'light');
+        document.documentElement.classList.add(savedTheme);
+      }
+    } catch (e) {}
+
+    if (typeof config.onInitCustom === 'function') {
+      config.onInitCustom(api);
+    }
+    const hadLocalState = loadLocalState();
+    recalculate({ persist: false });
+    hydrateFromDiskState(hadLocalState);
+
+    global.wb = api;
+    return api;
+  }
+
+  global.ValuationWorkbench = { init, fmtInt, fmtFixed };
+})(window);

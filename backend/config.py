@@ -13,6 +13,7 @@ REPORTS_ROOT = os.path.join(BASE_DIR, "reports")
 CACHE_DIR = os.path.join(REPORTS_ROOT, ".cache")
 STOCKS_CACHE_FILE = os.path.join(CACHE_DIR, "stocks_list.json")
 COMPANY_CACHE_DIR = os.path.join(CACHE_DIR, "companies")
+VALUATION_STATE_DIR = os.path.join(CACHE_DIR, "valuation_params")
 
 # 全市场股票列表本地缓存有效期（秒，默认 7 天）
 STOCKS_CACHE_TTL_SECONDS = 7 * 24 * 3600

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>示例公司 (000000.SZ) 盈利测算与估值交互模拟器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- 共享估值工作台样式：后续改样式只需改此文件，全站所有公司同步生效 -->
+  <link rel="stylesheet" href="../shared/valuation_workbench.css" />
+</head>
+
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 antialiased">
+
+  <!-- 公共引擎自动挂载容器 -->
+  <div id="valuationWorkbenchApp"></div>
+
+  <!--
+    【自定义区域 1】模块 01：公司核心经营参数滑块与输入框
+    说明：总股本、参考现价、目标 PE、股息支付率与 DCF 参数已由公共模板统一提供，
+    这里只需填写这家公司独有的营收/销量/价格/成本/费用等经营假设。
+  -->
+  <template id="companyInputsTemplate">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <!-- 参数 1：核心营收 -->
+      <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <label for="revenueInput" class="text-sm font-bold text-slate-800 dark:text-slate-100">1. 预计营业总收入</label>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">可替换为销量 × 单价等公司专属拆分</p>
+          </div>
+          <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 focus-within:border-blue-500">
+            <input id="revenueInput" type="number" min="10" max="5000" step="5" value="200"
+              class="w-16 text-right font-mono text-sm font-bold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+            <span class="text-xs text-slate-400 ml-1">亿元</span>
+          </div>
+        </div>
+        <div>
+          <input id="revenueSlider" type="range" min="10" max="1000" step="5" value="200" class="w-full" />
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+            <span>10亿</span><span>500亿</span><span>1,000亿</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参数 2：毛利率 -->
+      <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <label for="grossMarginInput" class="text-sm font-bold text-slate-800 dark:text-slate-100">2. 综合毛利率</label>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">主营业务毛利占比假设</p>
+          </div>
+          <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 focus-within:border-blue-500">
+            <input id="grossMarginInput" type="number" min="5" max="90" step="0.5" value="35"
+              class="w-14 text-right font-mono text-sm font-bold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+            <span class="text-xs text-slate-400 ml-1">%</span>
+          </div>
+        </div>
+        <div>
+          <input id="grossMarginSlider" type="range" min="5" max="90" step="0.5" value="35" class="w-full" />
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+            <span>5%</span><span>45%</span><span>90%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参数 3：期间费用率 -->
+      <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <label for="opexRatioInput" class="text-sm font-bold text-slate-800 dark:text-slate-100">3. 期间费用率</label>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">销售、管理、研发与财务费用合计占比</p>
+          </div>
+          <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 focus-within:border-blue-500">
+            <input id="opexRatioInput" type="number" min="1" max="50" step="0.5" value="12"
+              class="w-14 text-right font-mono text-sm font-bold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+            <span class="text-xs text-slate-400 ml-1">%</span>
+          </div>
+        </div>
+        <div>
+          <input id="opexRatioSlider" type="range" min="1" max="50" step="0.5" value="12" class="w-full" />
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+            <span>1%</span><span>25%</span><span>50%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参数 4：有效所得税率 -->
+      <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <label for="taxRateInput" class="text-sm font-bold text-slate-800 dark:text-slate-100">4. 有效所得税率</label>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">高新技术企业可调至 15%</p>
+          </div>
+          <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 focus-within:border-blue-500">
+            <input id="taxRateInput" type="number" min="0" max="35" step="0.5" value="15"
+              class="w-14 text-right font-mono text-sm font-bold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+            <span class="text-xs text-slate-400 ml-1">%</span>
+          </div>
+        </div>
+        <div>
+          <input id="taxRateSlider" type="range" min="0" max="35" step="0.5" value="15" class="w-full" />
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+            <span>0%</span><span>15%</span><span>35%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 参数 5：非经常性/其他净利 -->
+      <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex flex-col justify-between space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <label for="otherProfitInput" class="text-sm font-bold text-slate-800 dark:text-slate-100">5. 其他净利贡献</label>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">投资收益、少数股东损益调整等（可负）</p>
+          </div>
+          <div class="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 focus-within:border-blue-500">
+            <input id="otherProfitInput" type="number" min="-50" max="50" step="0.5" value="0"
+              class="w-14 text-right font-mono text-sm font-bold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+            <span class="text-xs text-slate-400 ml-1">亿元</span>
+          </div>
+        </div>
+        <div>
+          <input id="otherProfitSlider" type="range" min="-50" max="50" step="0.5" value="0" class="w-full" />
+          <div class="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+            <span>-50亿</span><span>0亿</span><span>+50亿</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- 共享估值工作台引擎 -->
+  <script src="../shared/valuation_workbench.js"></script>
+  <script>
+    /**
+     * 【新增公司指引】
+     * 1. 复制本文件到 static/valuation/companies/<代码>_<简称>.html；
+     * 2. 修改上方 #companyInputsTemplate 中的公司专属经营参数；
+     * 3. 修改下方 COMPANY_DEFAULTS、computeEarnings()、peValuationBands 与 sensitivityMatrix；
+     * 4. 在 static/valuation/js/registry.js 中登记该公司即可在首页显示。
+     */
+    const CUSTOM_STORAGE_KEY = 'company_000000_custom_v1';
+    const COMPANY_DEFAULTS = {
+      revenue: 200,
+      grossMargin: 35,
+      opexRatio: 12,
+      taxRate: 15,
+      otherProfit: 0
+    };
+
+    function readCustomParams() {
+      return {
+        revenue: Math.max(0, parseFloat(document.getElementById('revenueInput').value) || 0),
+        grossMargin: parseFloat(document.getElementById('grossMarginInput').value) || 0,
+        opexRatio: parseFloat(document.getElementById('opexRatioInput').value) || 0,
+        taxRate: Math.min(100, Math.max(0, parseFloat(document.getElementById('taxRateInput').value) || 0)),
+        otherProfit: parseFloat(document.getElementById('otherProfitInput').value) || 0
+      };
+    }
+
+    function calcNetProfit(p, overrideRevenue = null) {
+      const rev = overrideRevenue !== null ? overrideRevenue : p.revenue;
+      const cogs = rev * (1 - p.grossMargin / 100);
+      const grossProfit = rev - cogs;
+      const opex = rev * (p.opexRatio / 100);
+      const preTax = grossProfit - opex;
+      const tax = preTax > 0 ? preTax * (p.taxRate / 100) : 0;
+      const coreNet = preTax - tax;
+      const netProfit = coreNet + p.otherProfit;
+      return { rev, cogs, grossProfit, opex, preTax, tax, coreNet, netProfit };
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const { fmtFixed } = window.ValuationWorkbench;
+
+      window.ValuationWorkbench.init({
+        // 1. 公司基础元信息
+        stockCode: '000000',
+        code: '000000.SZ',
+        name: '示例公司',
+        f10Code: 'SZ000000',
+        badgeText: '例',
+        badgeGradient: 'from-blue-600 to-indigo-700',
+        modelBadge: '标准盈利与估值模板',
+        pageTitle: '示例公司 (000000.SZ) 盈利测算与 PE/DCF 估值交互模拟器',
+        subtitle: '自定义核心经营参数 · 自动联动 PE/DCF 公式工作台、股息率曲线、盈利瀑布图与双维敏感性矩阵',
+        exportFilename: '示例公司_000000_估值模拟器.html',
+        storageKey: 'company_000000',
+
+        // 2. 共享估值与 DCF 基准默认参数
+        baseDefaults: {
+          totalShares: 20.0,
+          refPrice: 18.0,
+          targetPe: 12.0,
+          payoutRatio: 40
+        },
+        dcfDefaults: {
+          safetyMargin: 0,
+          da: 8.0,
+          capex: 10.0,
+          nwcChange: 1.0,
+          wacc: 8.5,
+          fcfGrowth: 5.0,
+          termGrowth: 2.0,
+          years: 5,
+          netDebt: 20.0,
+          activeTab: 'pe'
+        },
+
+        // 3. 模块 01 经营参数初始化、读写（由公共引擎统一落盘到 localStorage + 本地磁盘）与重置钩子
+        onInitCustom(api) {
+          ['revenue', 'grossMargin', 'opexRatio', 'taxRate', 'otherProfit'].forEach(k => api.bindSliderPair(k));
+        },
+        getCustomParams() {
+          return readCustomParams();
+        },
+        applyCustomParams(saved, api) {
+          if (!saved || typeof saved !== 'object') return;
+          Object.keys(COMPANY_DEFAULTS).forEach(k => {
+            if (saved[k] !== undefined && saved[k] !== null && saved[k] !== '') {
+              api.setSliderPairValue(k, saved[k]);
+            }
+          });
+        },
+        onResetCustom(api) {
+          Object.entries(COMPANY_DEFAULTS).forEach(([k, v]) => api.setSliderPairValue(k, v));
+        },
+
+        // 4. 【核心契约】将公司经营参数计算为标准盈利结果，交给公共引擎驱动全部估值模块
+        computeEarnings(base) {
+          const p = readCustomParams();
+          const m = calcNetProfit(p);
+          const netMargin = m.rev > 0 ? (m.netProfit / m.rev) * 100 : 0;
+
+          // 核心变量弹性示例：营收 +10%
+          const mRevUp = calcNetProfit(p, p.revenue * 1.1);
+          const revDelta = mRevUp.netProfit - m.netProfit;
+
+          const afterCogs = m.grossProfit;
+          const afterOpex = m.preTax;
+          const afterTax = m.coreNet;
+
+          return {
+            netProfit: m.netProfit,
+            netProfitSub: { label: '主业净利', value: `${fmtFixed(m.coreNet, 2)} 亿` },
+            unitKpiCard: {
+              title: '综合净利率',
+              dotColor: 'bg-emerald-500',
+              value: `${fmtFixed(netMargin, 2)}%`,
+              valueColor: 'text-emerald-600 dark:text-emerald-400',
+              rows: [
+                { label: '综合毛利率', value: `${fmtFixed(p.grossMargin, 1)}%`, cls: 'font-bold text-emerald-600 dark:text-emerald-400' },
+                { label: '期间费用率', value: `${fmtFixed(p.opexRatio, 1)}%` }
+              ]
+            },
+            elasticityKpiCard: {
+              title: '营收 +10% 盈利弹性',
+              dotColor: 'bg-amber-500',
+              value: `+${fmtFixed(revDelta, 2)}`,
+              unit: '亿元',
+              valueColor: 'text-amber-600 dark:text-amber-400',
+              rows: [
+                { label: 'EPS 增厚', value: `+${fmtFixed(revDelta / base.totalShares, 2)} 元`, cls: 'font-bold text-amber-600 dark:text-amber-400' },
+                { label: '净利增幅', value: m.netProfit > 0 ? `+${fmtFixed((revDelta / m.netProfit) * 100, 1)}%` : 'N/A' }
+              ]
+            },
+            stepCards: [
+              { title: '① 营业总收入', value: `${fmtFixed(m.rev, 1)} 亿`, sub: '营收基准' },
+              { title: '② 减营业成本', value: `-${fmtFixed(m.cogs, 1)} 亿`, sub: `毛利率 ${fmtFixed(p.grossMargin, 1)}%`, valCls: 'text-rose-600 dark:text-rose-400' },
+              { title: '③ 业务毛利', value: `${fmtFixed(m.grossProfit, 1)} 亿`, sub: '毛利总额', valCls: 'text-emerald-600 dark:text-emerald-400' },
+              { title: '④ 减期间费用', value: `-${fmtFixed(m.opex, 1)} 亿`, sub: `费用率 ${fmtFixed(p.opexRatio, 1)}%` },
+              { title: '⑤ 减所得税', value: `-${fmtFixed(m.tax, 1)} 亿`, sub: `税率 ${fmtFixed(p.taxRate, 1)}%` },
+              { title: '⑥ 归母净利润', value: `${fmtFixed(m.netProfit, 2)} 亿`, sub: `净利率 ${fmtFixed(netMargin, 1)}%`, highlight: true }
+            ],
+            waterfallMaxScale: Math.max(m.rev, 1),
+            waterfallRows: [
+              { label: '1. 营业总收入', start: 0, width: m.rev, type: 'total', valText: `${fmtFixed(m.rev, 2)} 亿` },
+              { label: '2. 减：营业成本', start: Math.max(0, afterCogs), width: m.cogs, type: 'minus', valText: `-${fmtFixed(m.cogs, 2)} 亿` },
+              { label: '3. 减：期间费用', start: Math.max(0, afterOpex), width: m.opex, type: 'minus', valText: `-${fmtFixed(m.opex, 2)} 亿` },
+              { label: `4. 减：企业所得税 (${fmtFixed(p.taxRate, 1)}%)`, start: Math.max(0, afterTax), width: m.tax, type: 'minus', valText: `-${fmtFixed(m.tax, 2)} 亿` },
+              {
+                label: '5. 其他净利贡献',
+                start: p.otherProfit >= 0 ? Math.max(0, afterTax) : Math.max(0, m.netProfit),
+                width: Math.abs(p.otherProfit),
+                type: p.otherProfit >= 0 ? 'plus' : 'minus',
+                valText: `${p.otherProfit >= 0 ? '+' : ''}${fmtFixed(p.otherProfit, 2)} 亿`
+              },
+              { label: '6. 最终归母净利润', start: 0, width: Math.max(0, m.netProfit), type: 'final', valText: `${fmtFixed(m.netProfit, 2)} 亿` }
+            ]
+          };
+        },
+
+        // 5. 瀑布图标题配置（可选）
+        waterfallConfig: {
+          title: '盈利拆解瀑布图',
+          subtitle: '从营业总收入到归母净利润的分步拆解与总额级瀑布推演',
+          stepSectionTitle: 'A. 盈利价值链 6 步推演',
+          totalSectionTitle: 'B. 合并利润总额级瀑布拆解（单位：亿元）'
+        },
+
+        // 6. 【自定义区域 2】多档 PE 估值区间定位参考（按公司特性填写）
+        peValuationBands: [
+          { pe: 8.0,  desc: '周期低谷 / 极度保守安全边际区间' },
+          { pe: 10.0, desc: '历史估值中枢下沿' },
+          { pe: 12.0, desc: '基准合理估值中枢' },
+          { pe: 15.0, desc: '护城河溢价 / 业绩稳健增长区间' },
+          { pe: 18.0, desc: '景气上行 / 估值扩张区间' },
+          { pe: 22.0, desc: '成长溢价 / 戴维斯双击乐观区间' }
+        ],
+
+        // 7. 【自定义区域 3】股价与 PE 双维敏感性热力矩阵（自定义行轴变量）
+        sensitivityMatrix: {
+          title: '股价与 PE 双维敏感性热力矩阵',
+          rowAxisLabel: '营收规模 \\ PE倍数',
+          peCols: [8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0],
+          getCurrentRowValue() {
+            return readCustomParams().revenue;
+          },
+          rowMatchTolerance: 1,
+          getRows(base, earnings, curVal) {
+            const set = new Set([120, 150, 180, 200, 230, 260, 300]);
+            if (curVal !== null) set.add(Math.round(curVal));
+            return Array.from(set).sort((a, b) => a - b);
+          },
+          formatRowHeader: val => `${fmtFixed(val, 0)} 亿`,
+          evalNetProfit(base, rowRev) {
+            return calcNetProfit(readCustomParams(), rowRev).netProfit;
+          },
+          onSelectCell(rowRev, pe, api) {
+            api.setSliderPairValue('revenue', rowRev);
+          }
+        }
+      });
+    });
+  </script>
+</body>
+
+</html>

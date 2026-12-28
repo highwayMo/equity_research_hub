@@ -56,10 +56,15 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
-    /* 中等屏宽下为顶部导航栏右侧预留安全间距，避免悬浮按钮遮挡操作按钮 */
-    @media (min-width: 641px) and (max-width: 1600px) {
+    /* 中等屏宽下为顶部导航栏右侧预留安全间距，避免悬浮按钮遮挡操作按钮（兼容 1280px 导航页与 1600px 个股模型页） */
+    @media (min-width: 641px) and (max-width: 1620px) {
       body > header > div {
-        padding-right: max(2rem, calc(156px - max(0px, (100vw - 1280px) / 2))) !important;
+        padding-right: max(2rem, calc(158px - max(0px, (100vw - 1280px) / 2))) !important;
+      }
+    }
+    @media (min-width: 641px) and (max-width: 1940px) {
+      #valuationWorkbenchApp > header > div {
+        padding-right: max(2rem, calc(158px - max(0px, (100vw - 1600px) / 2))) !important;
       }
     }
     /* 窄屏下自动移至右下角，避免挤压顶部标题与按钮 */

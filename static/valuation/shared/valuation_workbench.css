@@ -1,0 +1,403 @@
+/* Equity Research Hub — 个股估值工作台公共样式表 */
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  outline: none;
+  transition: background 0.15s ease;
+}
+
+.dark input[type="range"] {
+  background: #334155;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+  background: #1d4ed8;
+}
+
+input[type="range"].pe-slider::-webkit-slider-thumb {
+  background: #4f46e5;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.45);
+}
+
+input[type="range"].pe-slider::-webkit-slider-thumb:hover {
+  background: #4338ca;
+}
+
+input[type="range"].div-slider::-webkit-slider-thumb {
+  background: #059669;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.45);
+}
+
+input[type="range"].div-slider::-webkit-slider-thumb:hover {
+  background: #047857;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* 等高公式即界面（PE / DCF） */
+.math-eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  padding: 0 4px;
+}
+
+.frac-num {
+  padding: 4px 10px 9px;
+  border-bottom: 1.8px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.frac-den {
+  padding: 9px 10px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.math-op {
+  font-size: 16px;
+  font-weight: 500;
+  opacity: 0.65;
+  padding: 0 1px;
+  user-select: none;
+}
+
+.math-res {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.var-chip {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 10px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  border: 1.5px solid transparent;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.var-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+}
+
+.var-chip:active {
+  transform: scale(0.97);
+}
+
+.var-chip.tone-indigo { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.dark .var-chip.tone-indigo { background: rgba(79, 70, 229, 0.2); border-color: rgba(129, 140, 248, 0.45); color: #c7d2fe; }
+.var-chip.tone-amber { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.dark .var-chip.tone-amber { background: rgba(217, 119, 6, 0.2); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+.var-chip.tone-emerald { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.dark .var-chip.tone-emerald { background: rgba(5, 150, 105, 0.2); border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+.var-chip.tone-blue { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+.dark .var-chip.tone-blue { background: rgba(37, 99, 235, 0.2); border-color: rgba(96, 165, 250, 0.4); color: #bfdbfe; }
+.var-chip.tone-slate { background: #f1f5f9; border-color: #cbd5e1; color: #334155; }
+.dark .var-chip.tone-slate { background: rgba(51, 65, 85, 0.65); border-color: #475569; color: #e2e8f0; }
+
+.var-chip .var-lbl {
+  font-size: 10px;
+  line-height: 1.15;
+  opacity: 0.78;
+  font-weight: 600;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.var-chip .var-val-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.var-chip .var-val {
+  font-weight: 800;
+  font-size: 13.5px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.var-chip .var-unit {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.82;
+  white-space: nowrap;
+}
+
+@keyframes wheelFlash {
+  0% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.var-chip.wheel-bump {
+  animation: wheelFlash 0.16s ease-out;
+}
+
+.nudge-btns {
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  display: none;
+  gap: 2px;
+  z-index: 5;
+}
+
+.var-chip:hover .nudge-btns {
+  display: inline-flex;
+}
+
+.nudge-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 10px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.nudge-btn:hover {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+
+.formula-card-locked {
+  min-height: 480px;
+  height: 480px;
+}
+
+.formula-box-clean {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+@media (max-width: 1024px) {
+  .formula-card-locked {
+    height: auto;
+    min-height: 480px;
+  }
+}
+
+.chip-inspecting {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.55);
+}
+
+/* 居中 FLIP 缩放多列 0-9 数字滚轮选数器 */
+.drum-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(3px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.drum-backdrop.open {
+  display: flex;
+}
+
+.drum-backdrop.visible {
+  opacity: 1;
+}
+
+.drum-dialog {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  padding: 20px 22px 18px;
+  width: auto;
+  max-width: calc(100vw - 24px);
+  transform-origin: center center;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+.dark .drum-dialog {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+.drum-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  user-select: none;
+}
+
+.drum-col-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 1px;
+}
+
+.dark .drum-col-lbl {
+  color: #94a3b8;
+}
+
+.drum-arrow {
+  width: 38px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.drum-arrow:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.dark .drum-arrow:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.drum-wheel {
+  width: 42px;
+  height: 114px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: ns-resize;
+  position: relative;
+}
+
+.dark .drum-wheel {
+  background: #020617;
+  border-color: #334155;
+}
+
+.drum-wheel:hover {
+  border-color: #3b82f6;
+}
+
+.drum-slot {
+  width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.1s ease, transform 0.1s ease;
+}
+
+.drum-slot.adj {
+  font-size: 15px;
+  font-weight: 600;
+  color: #94a3b8;
+  opacity: 0.65;
+}
+
+.drum-slot.adj:hover {
+  opacity: 1;
+  color: #2563eb;
+}
+
+.drum-slot.cur {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f172a;
+  background: rgba(37, 99, 235, 0.1);
+  border-top: 1px solid rgba(37, 99, 235, 0.28);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.28);
+}
+
+.dark .drum-slot.cur {
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.drum-dot {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 2px;
+  margin-top: 18px;
+  color: #2563eb;
+  user-select: none;
+}

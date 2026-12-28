@@ -28,6 +28,8 @@
 - `static/common/service_widget.js`：全局右上角服务状态悬浮按钮（心跳、停止服务、页面关闭 5 秒宽限自动退出）。
   - 由 `backend/valuation.py` 中的 `inject_service_widget()` 自动注入到 `/`、`/downloader` 及 `/valuation/*.html` 页面中，**不要在各 HTML 页面中手动重复硬编码引入**。
 - `static/common/app_icon.ico`：应用统一图标（兼用于浏览器 `/favicon.ico` 与桌面快捷方式）。
+- `static/valuation/shared/`：个股估值工作台公共样式与引擎（`valuation_workbench.css`、`valuation_workbench.js`），统一接管 PE/DCF 公式工作台、滚轮选数器、防遮挡弹窗、看板、股息率曲线、瀑布图、多档 PE 表与双维敏感性矩阵。
+- `static/valuation/companies/_template.html`：新增研究公司的极简复制模板。
 - `static/valuation/assets/`：估值模型库公共图片/媒体资源。
 - `reports/`：本地下载的财报 PDF 存储目录，已在 `.gitignore` 中忽略，**严禁将 `reports/` 下的 PDF 提交到 Git**。
 
@@ -44,9 +46,10 @@
 
 ### 前端与估值模型库
 - **新增研究公司流程**：
-  1. 在 `static/valuation/companies/` 下新建独立自包含的 `.html` 页面（命名建议 `<代码>_<拼音或简称>.html`）。
-  2. 在 `static/valuation/js/registry.js` 的 `COMPANY_REGISTRY` 数组中新增对应条目（保持 `id`、`code`、`path`、`highlights`、`tags`、`updatedAt`、`status` 字段完整）。
-  3. 确保页面同时兼容亮色/暗色模式（Tailwind `dark:` 类）及 `/valuation/` 路由下的相对资源路径。
+  1. 复制 `static/valuation/companies/_template.html` 为 `static/valuation/companies/<代码>_<拼音或简称>.html`，按公司业务自定义模块 01 经营参数、`computeEarnings()`、估值区间参考与敏感性矩阵行轴。
+  2. 修改公共估值界面/公式/弹窗交互时，直接改 `static/valuation/shared/valuation_workbench.{css,js}` 即可全站所有公司同步生效。
+  3. 在 `static/valuation/js/registry.js` 的 `COMPANY_REGISTRY` 数组中新增对应条目（保持 `id`、`code`、`path`、`highlights`、`tags`、`updatedAt`、`status` 字段完整）。
+  4. 确保页面同时兼容亮色/暗色模式（Tailwind `dark:` 类）及 `/valuation/` 路由下的相对资源路径。
 - **交互与文案**：页面 UI、提示信息、代码注释统一使用简洁清晰的中文；破坏性或批量网络请求操作需保留前端确认或状态反馈。
 
 ## 4. 验证与 Git 规范

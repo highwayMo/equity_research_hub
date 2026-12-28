@@ -7,7 +7,7 @@
 ### 1. 个股基本面研究与交互估值模型库（首页 `/`）
 - 集中导航已研究的上市公司交互式盈利拆解与估值模型（双维 PE / 敏感性矩阵、成本护城河推演等）。
 - 支持搜索、市场筛选、亮色/暗色主题切换与自定义扩展公司模型。
-- 新增公司只需在 `static/valuation/companies/` 放入自包含 HTML 并在 `static/valuation/js/registry.js` 注册即可。
+- 新增公司只需复制 `static/valuation/companies/_template.html`、填写该公司专属经营参数与 `computeEarnings()` 逻辑，并在 `static/valuation/js/registry.js` 注册即可自动获得完整 PE/DCF 公式工作台、股息率曲线、瀑布图与双维敏感性矩阵；后续修改 `static/valuation/shared/` 公共引擎即可全站同步更新。
 
 ### 2. A 股财报 PDF 下载器（`/downloader`）
 - 接入巨潮资讯网（`cninfo.com.cn`），支持按股票代码/名称、年份范围与报告类型（一季报、半年报、三季报、年报）查询。
@@ -35,7 +35,7 @@ equity_research_hub/
 │   └── downloader.html        # 财报下载器前端页面
 ├── static/
 │   ├── common/                # 跨模块公共资源（service_widget.js、app_icon.ico）
-│   └── valuation/             # 估值模型库（index.html, js/registry.js, companies/, assets/）
+│   └── valuation/             # 估值模型库（index.html, js/registry.js, shared/, companies/, assets/）
 ├── reports/                   # 本地下载的财报 PDF（.gitignore 忽略）
 ├── AGENTS.md                  # 项目开发规范
 └── requirements.txt           # Python 依赖
