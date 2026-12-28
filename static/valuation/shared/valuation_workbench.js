@@ -144,7 +144,12 @@
     'FCFFₙ₊₁': {
       zh: '终值首年自由现金流（FCFFₙ₊₁）',
       meaning: '显性预测期结束后的第 1 年（第 n+1 年）预计自由现金流，用于永续增长模型计算公司终值。',
-      tip: '计算：FCFF₀ × (1 + g)ⁿ × (1 + g∞)。'
+      tip: '公式：FCFFₙ₊₁ = FCFF₀ × (1 + g)ⁿ × (1 + g∞)。'
+    },
+    'FCFFₙ₊₁*': {
+      zh: '反推终值首年自由现金流（FCFFₙ₊₁*）',
+      meaning: '按当前市场股价反推得到的隐含参数（g* 或 FCFF₀*）推算出的第 n+1 年自由现金流，用于计算永续终值。',
+      tip: '公式：FCFFₙ₊₁* = FCFF₀* × (1 + g*)ⁿ × (1 + g∞)。'
     },
     '市场EV': {
       zh: '市场隐含企业价值（Market EV）',
@@ -688,6 +693,17 @@
       if (spec.key === 'EPS') return `${fmtFixed(val.eps, 2)} 元`;
       if (spec.key === 'FCFF₀') return `${fmtFixed(dcf.fcff0, 1)} 亿`;
       if (spec.key === 'FCFFₙ₊₁') return `${fmtFixed(dcf.cfN1, 1)} 亿`;
+      if (spec.key === 'FCFFₙ₊₁*' && rev && rev.valid) {
+        const gTerm = formulaState.termGrowth / 100;
+        const t = formulaState.reverseTarget || 'g';
+        let cfN1Star = dcf.cfN1;
+        if (t === 'g' && rev.impliedGrowthStatus === 'ok') {
+          cfN1Star = dcf.fcff0 * Math.pow(1 + rev.impliedGrowthPct / 100, dcf.n) * (1 + gTerm);
+        } else if (t === 'fcff0' && rev.impliedFcff0 !== null) {
+          cfN1Star = rev.impliedFcff0 * Math.pow(1 + formulaState.fcfGrowth / 100, dcf.n) * (1 + gTerm);
+        }
+        return `${fmtFixed(cfN1Star, 1)} 亿`;
+      }
       if (spec.key === '市场EV' && rev) return `${fmtFixed(rev.marketEv, 1)} 亿`;
       if (spec.key === '隐含增速 g*' && rev) {
         if (!rev.valid) return '无法求解';
@@ -1204,35 +1220,57 @@
           </span>
         `;
 
+        const sigmaUpperYearsHtml = `
+          <span class="inline-flex flex-col items-center leading-none shrink-0">
+            <span class="inline-flex items-center gap-0.5">
+              <span class="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">n=</span>
+              ${varChipHtml('years', '显性期', formulaState.years, 1, '年', 'slate', 2.6)}
+            </span>
+            <span class="text-xl font-serif leading-none text-slate-600 dark:text-slate-300 select-none my-0.5">∑</span>
+            <span class="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">t = 1</span>
+          </span>
+        `;
+
+        const gTermVal = formulaState.termGrowth / 100;
+        const cfN1ForG = (rev.valid && rev.impliedGrowthStatus === 'ok')
+          ? `${fmtFixed(dcf.fcff0 * Math.pow(1 + rev.impliedGrowthPct / 100, dcf.n) * (1 + gTermVal), 1)}亿`
+          : 'N/A';
+        const cfN1ForFcff0 = (rev.valid && rev.impliedFcff0 !== null)
+          ? `${fmtFixed(rev.impliedFcff0 * Math.pow(1 + formulaState.fcfGrowth / 100, dcf.n) * (1 + gTermVal), 1)}亿`
+          : 'N/A';
+
         const rhsEquationHtml = target === 'g'
           ? `
             <span class="math-op" style="font-size:18px;">[</span>
-            <span class="inline-flex flex-col items-center gap-1">
-              <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+            <span class="inline-flex items-center gap-1.5">
+              ${sigmaUpperYearsHtml}
               <span class="frac">
                 <span class="frac-num">
                   ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
-                  <span class="math-op">× (1+</span>
+                  <span class="math-op">× (1 +</span>
                   ${unknownChip('隐含增速 g*', '反推 g*', gText)}
-                  <span class="math-op">)ᵗ</span>
+                  <span class="math-op">)<sup class="math-exp">t</sup></span>
                 </span>
                 <span class="frac-den">
                   <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
                   ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
-                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">t</sup></span>
                 </span>
               </span>
             </span>
             <span class="math-op">+</span>
             <span class="frac">
               <span class="frac-num">
-                <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
-                ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                ${derivedChipHtml('FCFFₙ₊₁*', cfN1ForG)}
               </span>
               <span class="frac-den">
+                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(</span>
                 ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
                 <span class="math-op">−</span>
                 ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+</span>
+                ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">n</sup></span>
               </span>
             </span>
             <span class="math-op" style="font-size:18px;">]</span>
@@ -1240,62 +1278,70 @@
           : target === 'wacc'
             ? `
               <span class="math-op" style="font-size:18px;">[</span>
-              <span class="inline-flex flex-col items-center gap-1">
-                <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+              <span class="inline-flex items-center gap-1.5">
+                ${sigmaUpperYearsHtml}
                 <span class="frac">
                   <span class="frac-num">
                     ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
-                    <span class="math-op">×</span>
+                    <span class="math-op">× (1 +</span>
                     ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                    <span class="math-op">)<sup class="math-exp">t</sup></span>
                   </span>
                   <span class="frac-den">
                     <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
                     ${unknownChip('隐含 WACC*', '反推 WACC*', wText)}
-                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">t</sup></span>
                   </span>
                 </span>
               </span>
               <span class="math-op">+</span>
               <span class="frac">
                 <span class="frac-num">
-                  <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
-                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                  ${derivedChipHtml('FCFFₙ₊₁', fmtFixed(dcf.cfN1, 1) + '亿')}
                 </span>
                 <span class="frac-den">
-                  <span class="font-mono text-xs font-bold text-violet-600 dark:text-violet-400">WACC*</span>
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(</span>
+                  ${unknownChip('隐含 WACC*', '反推 WACC*', wText)}
                   <span class="math-op">−</span>
                   ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+</span>
+                  ${unknownChip('隐含 WACC*', 'WACC*', wText)}
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">n</sup></span>
                 </span>
               </span>
               <span class="math-op" style="font-size:18px;">]</span>
             `
             : `
               <span class="math-op" style="font-size:18px;">[</span>
-              <span class="inline-flex flex-col items-center gap-1">
-                <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+              <span class="inline-flex items-center gap-1.5">
+                ${sigmaUpperYearsHtml}
                 <span class="frac">
                   <span class="frac-num">
                     ${unknownChip('隐含 FCFF₀*', '反推 FCFF₀*', fText)}
-                    <span class="math-op">×</span>
+                    <span class="math-op">× (1 +</span>
                     ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                    <span class="math-op">)<sup class="math-exp">t</sup></span>
                   </span>
                   <span class="frac-den">
                     <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
                     ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
-                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                    <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">t</sup></span>
                   </span>
                 </span>
               </span>
               <span class="math-op">+</span>
               <span class="frac">
                 <span class="frac-num">
-                  <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">终值</span>
-                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
+                  ${derivedChipHtml('FCFFₙ₊₁*', cfN1ForFcff0)}
                 </span>
                 <span class="frac-den">
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(</span>
                   ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
                   <span class="math-op">−</span>
                   ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+</span>
+                  ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                  <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">n</sup></span>
                 </span>
               </span>
               <span class="math-op" style="font-size:18px;">]</span>
@@ -1367,18 +1413,26 @@
               <span class="frac">
                 <span class="frac-num">
                   <span class="math-op" style="font-size:20px;">[</span>
-                  <span class="inline-flex flex-col items-center gap-1">
-                    <span class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">∑ t=1..${dcf.n}</span>
+                  <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-flex flex-col items-center leading-none shrink-0">
+                      <span class="inline-flex items-center gap-0.5">
+                        <span class="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">n=</span>
+                        ${varChipHtml('years', '显性期', formulaState.years, 1, '年', 'slate', 2.6)}
+                      </span>
+                      <span class="text-xl font-serif leading-none text-slate-600 dark:text-slate-300 select-none my-0.5">∑</span>
+                      <span class="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">t = 1</span>
+                    </span>
                     <span class="frac">
                       <span class="frac-num">
                         ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
-                        <span class="math-op">×</span>
-                        ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.8)}
+                        <span class="math-op">× (1 +</span>
+                        ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                        <span class="math-op">)<sup class="math-exp">t</sup></span>
                       </span>
                       <span class="frac-den">
                         <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(1 +</span>
-                        ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.8)}
-                        <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)ᵗ</span>
+                        ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                        <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">t</sup></span>
                       </span>
                     </span>
                   </span>
@@ -1389,10 +1443,12 @@
                     </span>
                     <span class="frac-den">
                       <span class="font-mono text-xs text-slate-500 dark:text-slate-400">(</span>
-                      ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.8)}
+                      ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
                       <span class="math-op">−</span>
-                      ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.8)}
-                      <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+r)ⁿ</span>
+                      ${varChipHtml('termGrowth', '永续 g∞', formulaState.termGrowth, 0.1, '%', 'amber', 3.6)}
+                      <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)·(1+</span>
+                      ${varChipHtml('wacc', 'WACC', formulaState.wacc, 0.1, '%', 'amber', 3.6)}
+                      <span class="font-mono text-xs text-slate-500 dark:text-slate-400">)<sup class="math-exp">n</sup></span>
                     </span>
                   </span>
                   <span class="math-op" style="font-size:20px;">]</span>
@@ -1401,8 +1457,6 @@
                 </span>
                 <span class="frac-den">
                   ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
-                  <span class="math-op">·</span>
-                  ${varChipHtml('years', '显性期 n', formulaState.years, 1, '年', 'slate', 2.8)}
                 </span>
               </span>
               <span class="math-op">=</span>
