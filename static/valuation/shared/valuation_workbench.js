@@ -438,6 +438,10 @@
             <span class="text-xs font-mono text-slate-500 dark:text-slate-400">基于上方共享净利润假设实时重算</span>
           </div>
 
+          <!-- 反向 DCF：根据当前股价反推市场隐含预期 -->
+          <div id="reverseDcfCard"
+            class="rounded-xl p-4 sm:p-5 bg-gradient-to-br from-amber-50/70 via-white to-indigo-50/50 dark:from-amber-950/25 dark:via-slate-900 dark:to-indigo-950/25 border border-amber-200/80 dark:border-amber-800/60 space-y-3.5"></div>
+
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="rounded-xl p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
               <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-3">显性预测期 FCFF 折现柱状图（亿元）</div>
@@ -1022,6 +1026,105 @@
       return { fcff0, n, cfN1, pvExplicit, pvTerminal, ev, dcfEquity, dcfPrice, dcfUpside, yearlyCashflows };
     }
 
+    // 给定参数计算企业价值 EV（供反向 DCF 二分求解复用）
+    function _evalDcfEv(fcff0, n, w, g, gTermRaw) {
+      const gTerm = Math.min(w - 0.004, gTermRaw);
+      let pvExplicit = 0;
+      for (let t = 1; t <= n; t++) {
+        pvExplicit += (fcff0 * Math.pow(1 + g, t)) / Math.pow(1 + w, t);
+      }
+      const cfN1 = fcff0 * Math.pow(1 + g, n) * (1 + gTerm);
+      const pvTerminal = (cfN1 / (w - gTerm)) / Math.pow(1 + w, n);
+      return pvExplicit + pvTerminal;
+    }
+
+    // 反向 DCF：由当前市场股价反推 1) 隐含显性期增速 g  2) 隐含要求回报率 WACC(IRR)  3) 隐含基期 FCFF0
+    function computeReverseDcfMetrics(base, netProfit, dcf) {
+      const marketCap = base.refPrice * base.totalShares;
+      const marketEv = marketCap + formulaState.netDebt;
+      const fcff0 = dcf.fcff0;
+      const n = dcf.n;
+      const w = Math.max(0.01, formulaState.wacc / 100);
+      const g = formulaState.fcfGrowth / 100;
+      const gTermRaw = formulaState.termGrowth / 100;
+
+      const out = {
+        marketCap,
+        marketEv,
+        fcff0,
+        valid: fcff0 > 0 && marketEv > 0,
+        invalidReason: '',
+        impliedGrowthPct: null,
+        impliedGrowthStatus: 'ok', // 'ok' | 'low' | 'high'
+        impliedWaccPct: null,
+        impliedWaccStatus: 'ok',
+        impliedFcff0: null,
+        fcff0RatioPct: null
+      };
+
+      if (fcff0 <= 0) {
+        out.invalidReason = '基期 FCFF₀ ≤ 0，暂无法通过反向 DCF 反推市场隐含增速或回报率（可尝试调高净利润/折旧或调低资本开支）。';
+        return out;
+      }
+      if (marketEv <= 0) {
+        out.invalidReason = '当前企业价值 EV（市值 + 净债务）≤ 0，说明公司处于深度净现金折价状态，常规正向折现模型不适用。';
+        return out;
+      }
+
+      // 1) 反推隐含显性期年化增速 g（固定 WACC 与 g∞，EV 关于 g 严格单调递增）
+      const gLo = -0.50;
+      const gHi = 1.50;
+      const evAtGLo = _evalDcfEv(fcff0, n, w, gLo, gTermRaw);
+      const evAtGHi = _evalDcfEv(fcff0, n, w, gHi, gTermRaw);
+      if (marketEv < evAtGLo) {
+        out.impliedGrowthStatus = 'low';
+        out.impliedGrowthPct = gLo * 100;
+      } else if (marketEv > evAtGHi) {
+        out.impliedGrowthStatus = 'high';
+        out.impliedGrowthPct = gHi * 100;
+      } else {
+        let lo = gLo;
+        let hi = gHi;
+        for (let i = 0; i < 64; i++) {
+          const mid = (lo + hi) / 2;
+          if (_evalDcfEv(fcff0, n, w, mid, gTermRaw) < marketEv) lo = mid;
+          else hi = mid;
+        }
+        out.impliedGrowthPct = Number((((lo + hi) / 2) * 100).toFixed(2));
+      }
+
+      // 2) 反推隐含要求回报率 WACC / IRR（固定 g 与 g∞，EV 关于 WACC 严格单调递减）
+      const wLo = Math.max(0.01, gTermRaw + 0.004);
+      const wHi = 0.60;
+      const evAtWLo = _evalDcfEv(fcff0, n, wLo, g, gTermRaw);
+      const evAtWHi = _evalDcfEv(fcff0, n, wHi, g, gTermRaw);
+      if (marketEv > evAtWLo) {
+        out.impliedWaccStatus = 'low';
+        out.impliedWaccPct = wLo * 100;
+      } else if (marketEv < evAtWHi) {
+        out.impliedWaccStatus = 'high';
+        out.impliedWaccPct = wHi * 100;
+      } else {
+        let lo = wLo;
+        let hi = wHi;
+        for (let i = 0; i < 64; i++) {
+          const mid = (lo + hi) / 2;
+          if (_evalDcfEv(fcff0, n, mid, g, gTermRaw) > marketEv) lo = mid;
+          else hi = mid;
+        }
+        out.impliedWaccPct = Number((((lo + hi) / 2) * 100).toFixed(2));
+      }
+
+      // 3) 闭式反推隐含基期 FCFF0（EV 与 FCFF0 成正比）
+      const evPerUnit = _evalDcfEv(1.0, n, w, g, gTermRaw);
+      if (evPerUnit > 0) {
+        out.impliedFcff0 = marketEv / evPerUnit;
+        out.fcff0RatioPct = (out.impliedFcff0 / fcff0) * 100;
+      }
+
+      return out;
+    }
+
     // 3. 各通用模块渲染函数
     function renderFormulaWorkbench(base, val, dcf) {
       const isDark = document.documentElement.classList.contains('dark');
@@ -1248,7 +1351,131 @@
       }
     }
 
+    function renderReverseDcfCard(base, netProfit, dcf) {
+      const cardEl = document.getElementById('reverseDcfCard');
+      if (!cardEl) return;
+      const rev = computeReverseDcfMetrics(base, netProfit, dcf);
+
+      if (!rev.valid) {
+        cardEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white font-mono">反向 DCF</span>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">市场当前股价隐含预期反推</h3>
+            </div>
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">现价 ${fmtFixed(base.refPrice, 2)} 元 · 市值 ${fmtFixed(rev.marketCap, 1)} 亿</span>
+          </div>
+          <div class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 rounded-lg px-3 py-2">
+            ${rev.invalidReason}
+          </div>
+        `;
+        return;
+      }
+
+      const gText = rev.impliedGrowthStatus === 'low'
+        ? '< -50.00%'
+        : rev.impliedGrowthStatus === 'high'
+          ? '> +150.00%'
+          : `${rev.impliedGrowthPct >= 0 ? '+' : ''}${fmtFixed(rev.impliedGrowthPct, 2)}%`;
+      const gDiff = rev.impliedGrowthStatus === 'ok' ? rev.impliedGrowthPct - formulaState.fcfGrowth : null;
+      const gTone = gDiff === null
+        ? 'text-slate-700 dark:text-slate-200'
+        : (gDiff <= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400');
+      const gCompare = gDiff === null
+        ? '超出求解区间 [−50%, +150%]'
+        : (Math.abs(gDiff) < 0.05
+          ? '与你的公式假设基本一致'
+          : `比你的假设 (${fmtFixed(formulaState.fcfGrowth, 2)}%) ${gDiff > 0 ? '高 +' : '低 '}${fmtFixed(Math.abs(gDiff), 2)}pct · ${gDiff > 0 ? '市场更乐观' : '市场定价偏保守'}`);
+
+      const wText = rev.impliedWaccStatus === 'low'
+        ? `< ${fmtFixed(rev.impliedWaccPct, 2)}%`
+        : rev.impliedWaccStatus === 'high'
+          ? '> 60.00%'
+          : `${fmtFixed(rev.impliedWaccPct, 2)}%`;
+      const wDiff = rev.impliedWaccStatus === 'ok' ? rev.impliedWaccPct - formulaState.wacc : null;
+      const wTone = wDiff === null
+        ? 'text-slate-700 dark:text-slate-200'
+        : (wDiff >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400');
+      const wCompare = wDiff === null
+        ? `超出求解区间 [${fmtFixed(Math.max(1, formulaState.termGrowth + 0.4), 1)}%, 60%]`
+        : (Math.abs(wDiff) < 0.05
+          ? '与你的 WACC 假设基本一致'
+          : `比你的 WACC (${fmtFixed(formulaState.wacc, 2)}%) ${wDiff > 0 ? '高 +' : '低 '}${fmtFixed(Math.abs(wDiff), 2)}pct · ${wDiff > 0 ? '有安全边际' : '预期回报偏薄'}`);
+
+      const fcffRatioText = rev.fcff0RatioPct !== null ? `${fmtFixed(rev.fcff0RatioPct, 1)}%` : '—';
+      const fcffImpliedText = rev.impliedFcff0 !== null ? `${fmtFixed(rev.impliedFcff0, 1)} 亿` : '—';
+
+      cardEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white font-mono">反向 DCF</span>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">市场当前股价隐含预期反推</h3>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">不用主观拍回报率或增速，直接看现价计价了什么预期</span>
+          </div>
+          <span class="text-xs font-mono text-slate-500 dark:text-slate-400">
+            现价 <strong class="text-slate-900 dark:text-white">${fmtFixed(base.refPrice, 2)}</strong> 元 · 隐含 EV <strong class="text-indigo-600 dark:text-indigo-400">${fmtFixed(rev.marketEv, 1)} 亿</strong>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- 视角 1：隐含显性期增速 g -->
+          <div class="rounded-xl p-3.5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">隐含显性期增速 g（未来 ${dcf.n} 年）</div>
+              ${rev.impliedGrowthStatus === 'ok'
+                ? `<button type="button" data-apply-rev="g" data-val="${rev.impliedGrowthPct}"
+                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-600 dark:hover:text-white border border-indigo-200 dark:border-indigo-800 transition cursor-pointer shrink-0">一键填入 g</button>`
+                : ''}
+            </div>
+            <div class="text-2xl font-extrabold font-mono ${gTone}">${gText}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${gCompare}</div>
+            <div class="text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">固定 WACC ${fmtFixed(formulaState.wacc, 2)}% · g∞ ${fmtFixed(formulaState.termGrowth, 2)}%</div>
+          </div>
+
+          <!-- 视角 2：隐含要求回报率 WACC / IRR -->
+          <div class="rounded-xl p-3.5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">隐含预期回报率（IRR / WACC）</div>
+              ${rev.impliedWaccStatus === 'ok'
+                ? `<button type="button" data-apply-rev="wacc" data-val="${rev.impliedWaccPct}"
+                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-500 dark:hover:text-white border border-amber-200 dark:border-amber-800 transition cursor-pointer shrink-0">一键填入 WACC</button>`
+                : ''}
+            </div>
+            <div class="text-2xl font-extrabold font-mono ${wTone}">${wText}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${wCompare}</div>
+            <div class="text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">固定 g ${fmtFixed(formulaState.fcfGrowth, 2)}% · g∞ ${fmtFixed(formulaState.termGrowth, 2)}%</div>
+          </div>
+
+          <!-- 视角 3：隐含基期自由现金流 FCFF0 -->
+          <div class="rounded-xl p-3.5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between gap-2">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">隐含基期 FCFF₀（当前盈利水平计价）</div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">${fcffImpliedText}</span>
+              <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400">${fcffRatioText}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">当前模型测算 FCFF₀ 为 <strong class="font-mono text-slate-700 dark:text-slate-200">${fmtFixed(rev.fcff0, 1)} 亿</strong>，现价相当于计价了其 <strong class="font-mono text-blue-600 dark:text-blue-400">${fcffRatioText}</strong>。</div>
+            <div class="text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">固定 WACC / g / g∞ 闭式反推</div>
+          </div>
+        </div>
+      `;
+
+      cardEl.querySelectorAll('[data-apply-rev]').forEach(btn => {
+        btn.onclick = () => {
+          const val = parseFloat(btn.dataset.val);
+          if (!isFinite(val)) return;
+          if (btn.dataset.applyRev === 'g') {
+            setFormulaVarValue('fcfGrowth', val, true);
+            showToast(`已将市场隐含增速 g = ${fmtFixed(val, 2)}% 填入 DCF 公式`);
+          } else {
+            setFormulaVarValue('wacc', val, true);
+            showToast(`已将市场隐含回报率 WACC = ${fmtFixed(val, 2)}% 填入 DCF 公式`);
+          }
+        };
+      });
+    }
+
     function renderDcfVisuals(base, netProfit, dcf) {
+      renderReverseDcfCard(base, netProfit, dcf);
       const barEl = document.getElementById('dcfBarChart');
       const bridgeEl = document.getElementById('dcfEvBridge');
       const tblEl = document.getElementById('dcfSensitivityTable');
