@@ -471,39 +471,6 @@
         <div id="crossCheckBar"
           class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-sm text-xs"></div>
 
-        <!-- 一维估值标尺 & 紧凑行式情景快照对比 -->
-        <section id="valuationRulerSection"
-          class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3.5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-600 text-white font-mono">标尺对比</span>
-              <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">一维估值标尺 · 多情景结果对比</h2>
-              <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">在上方估值公式卡片钉入结果，悬浮看摘要，点击点位或行回填参数</span>
-            </div>
-
-            <div class="flex items-center gap-2 text-xs">
-              <button id="rulerClearBtn" type="button"
-                class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors cursor-pointer">
-                清空
-              </button>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div id="rulerStatPills" class="flex flex-wrap items-center gap-2"></div>
-            <div class="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>PE 净利润法</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block rotate-45"></span>DCF 现金流折现</span>
-            </div>
-          </div>
-
-          <div class="w-full overflow-x-auto">
-            <svg id="valuationRulerSvg" class="w-full min-w-[640px] h-auto block select-none" viewBox="0 0 980 245"></svg>
-          </div>
-
-          <div id="rulerRowsList" class="ruler-rows-list"></div>
-        </section>
-
         <!-- 反向 DCF 三视角诊断卡片（切到反向 DCF 页签时展开） -->
         <section id="reverseDcfSection"
           class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-violet-200/80 dark:border-violet-800/60 shadow-sm p-5 sm:p-6">
@@ -538,6 +505,39 @@
           </div>
         </section>
 
+        <!-- 一维估值标尺 & 紧凑行式情景快照对比 -->
+        <section id="valuationRulerSection"
+          class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-600 text-white font-mono">标尺对比</span>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">一维估值标尺 · 多情景结果对比</h2>
+              <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">在上方估值公式卡片钉入结果，悬浮看摘要，点击点位或行回填参数</span>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs">
+              <button id="rulerClearBtn" type="button"
+                class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors cursor-pointer">
+                清空
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="rulerStatPills" class="flex flex-wrap items-center gap-2"></div>
+            <div class="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>PE 净利润法</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block rotate-45"></span>DCF 现金流折现</span>
+            </div>
+          </div>
+
+          <div class="w-full overflow-x-auto">
+            <svg id="valuationRulerSvg" class="w-full min-w-[640px] h-auto block select-none" viewBox="0 0 980 245"></svg>
+          </div>
+
+          <div id="rulerRowsList" class="ruler-rows-list"></div>
+        </section>
+
         <!-- 模块 02：核心测算结果看板 -->
         <section class="space-y-3">
           <div class="flex items-center justify-between">
@@ -559,7 +559,7 @@
               <div>
                 <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">股息率 × 对应股价估值曲线图</h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  <span class="font-semibold text-slate-700 dark:text-slate-200">X 轴为预期股息率 (%)</span>，<span class="font-semibold text-slate-700 dark:text-slate-200">Y 轴为对应合理股价 (元/股)</span>；公式：对应股价 = (EPS × 股息支付率) ÷ 股息率
+                  <span class="font-semibold text-slate-700 dark:text-slate-200">X 轴为预期股息率（按现价对应股息率四舍五入居中，从高到低 7 档）</span>，<span class="font-semibold text-slate-700 dark:text-slate-200">Y 轴为对应合理股价 (元/股)</span>；鼠标悬停可实时读取十字坐标
                 </p>
               </div>
             </div>
@@ -578,7 +578,7 @@
             <div class="w-full overflow-x-auto">
               <div id="dividendChartContainer" class="min-w-[680px]"></div>
             </div>
-            <div id="dividendYieldCards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800"></div>
+            <div id="dividendYieldCards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800"></div>
           </div>
         </section>
 
@@ -1262,8 +1262,8 @@
       const slot = document.getElementById('headerBaseChips');
       if (!slot) return;
       slot.innerHTML = `
-        ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 5.4)}
-        ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.8)}
+        ${varChipHtml('totalShares', '总股本', base.totalShares, 0.01, '亿股', 'blue', 5.4)}
+        ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.01, '元', 'blue', 4.8)}
       `;
       slot.querySelectorAll('[data-var]').forEach(chip => {
         const key = chip.dataset.var;
@@ -1272,7 +1272,10 @@
         const unit = chip.dataset.unit || '';
         chip.addEventListener('wheel', e => {
           e.preventDefault();
-          const dir = e.deltaY < 0 ? 1 : -1;
+          e.stopPropagation();
+          const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+          if (!rawDelta) return;
+          const dir = rawDelta < 0 ? 1 : -1;
           const mult = e.shiftKey ? 5 : 1;
           setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
         }, { passive: false });
@@ -1297,6 +1300,8 @@
       const isDark = document.documentElement.classList.contains('dark');
       const body = document.getElementById('formulaBody');
       if (!body) return;
+      const prevFormulaBox = body.querySelector('.formula-box-clean');
+      const prevScrollLeft = prevFormulaBox ? prevFormulaBox.scrollLeft : 0;
 
       const rev = computeReverseDcfMetrics(base, val.netProfit, dcf);
 
@@ -1390,7 +1395,7 @@
                   <span class="frac-num">
                     ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
                     <span class="math-op">× (1 +</span>
-                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.1, '%', 'indigo', 3.6)}
                     <span class="math-op">)<sup class="math-exp">t</sup></span>
                   </span>
                   <span class="frac-den">
@@ -1425,7 +1430,7 @@
                   <span class="frac-num">
                     ${unknownChip('隐含 FCFF₀*', '反推 FCFF₀*', fText)}
                     <span class="math-op">× (1 +</span>
-                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                    ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.1, '%', 'indigo', 3.6)}
                     <span class="math-op">)<sup class="math-exp">t</sup></span>
                   </span>
                   <span class="frac-den">
@@ -1469,11 +1474,11 @@
             <!-- 行 1：市场现价定价等式 -->
             <div class="math-eq text-slate-900 dark:text-white">
               <span class="text-xs font-bold text-slate-500 dark:text-slate-400">市场定价</span>
-              ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.6)}
+              ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.01, '元', 'blue', 4.6)}
               <span class="math-op">×</span>
               ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
               <span class="math-op">+</span>
-              ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
+              ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 0.01, '亿', 'slate', 4.6)}
               <span class="math-op">=</span>
               ${derivedChipHtml('市场EV', fmtFixed(rev.marketEv, 1) + '亿')}
             </div>
@@ -1492,11 +1497,11 @@
               <span class="text-slate-500 dark:text-slate-400 font-semibold">基期 FCFF₀ 公式：</span>
               ${derivedChipHtml('归母净利', fmtFixed(val.netProfit, 1) + '亿')}
               <span class="math-op">+</span>
-              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.5, '亿', 'emerald', 3.8)}
+              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.1, '亿', 'emerald', 3.8)}
               <span class="math-op">−</span>
-              ${varChipHtml('capex', 'CapEx', formulaState.capex, 1, '亿', 'emerald', 3.8)}
+              ${varChipHtml('capex', 'CapEx', formulaState.capex, 0.1, '亿', 'emerald', 3.8)}
               <span class="math-op">−</span>
-              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.5, '亿', 'emerald', 3.4)}
+              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.1, '亿', 'emerald', 3.4)}
               <span class="math-op">=</span>
               <span class="font-mono font-extrabold text-amber-600 dark:text-amber-400">${fmtFixed(dcf.fcff0, 1)} 亿</span>
             </div>
@@ -1509,11 +1514,11 @@
         const termWarn = formulaState.termGrowth >= formulaState.wacc - 0.5;
         const equalGrowthHint = !termWarn && Math.abs(formulaState.fcfGrowth - formulaState.termGrowth) < 0.001;
         body.innerHTML = `
-          <div class="flex-1 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-5 flex flex-col items-center justify-center gap-4 formula-box-clean">
-            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+          <div class="flex-1 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 px-4 py-5 flex flex-col justify-center gap-4 formula-box-clean">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-medium mx-auto">
               企业自由现金流折现公式（<span class="font-mono">FCFF = 净利 + D&amp;A − CapEx − ΔNWC</span>）
             </div>
-            <div class="math-eq text-slate-900 dark:text-white">
+            <div class="math-eq text-slate-900 dark:text-white mx-auto">
               <span class="text-sm font-bold text-slate-500 dark:text-slate-400">内在股价</span>
               <span class="math-op">=</span>
               <span class="frac">
@@ -1532,7 +1537,7 @@
                       <span class="frac-num">
                         ${derivedChipHtml('FCFF₀', fmtFixed(dcf.fcff0, 1) + '亿')}
                         <span class="math-op">× (1 +</span>
-                        ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.5, '%', 'indigo', 3.6)}
+                        ${varChipHtml('fcfGrowth', '增速 g', formulaState.fcfGrowth, 0.1, '%', 'indigo', 3.6)}
                         <span class="math-op">)<sup class="math-exp">t</sup></span>
                       </span>
                       <span class="frac-den">
@@ -1559,7 +1564,7 @@
                   </span>
                   <span class="math-op" style="font-size:20px;">]</span>
                   <span class="math-op px-1">−</span>
-                  ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
+                  ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 0.01, '亿', 'slate', 4.6)}
                 </span>
                 <span class="frac-den">
                   ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
@@ -1579,11 +1584,11 @@
               <span class="text-slate-500 dark:text-slate-400 font-semibold">基期 FCFF₀ 拆解：</span>
               ${derivedChipHtml('归母净利', fmtFixed(val.netProfit, 1) + '亿')}
               <span class="math-op">+</span>
-              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.5, '亿', 'emerald', 3.8)}
+              ${varChipHtml('da', 'D&A 折旧', formulaState.da, 0.1, '亿', 'emerald', 3.8)}
               <span class="math-op">−</span>
-              ${varChipHtml('capex', 'CapEx', formulaState.capex, 1, '亿', 'emerald', 3.8)}
+              ${varChipHtml('capex', 'CapEx', formulaState.capex, 0.1, '亿', 'emerald', 3.8)}
               <span class="math-op">−</span>
-              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.5, '亿', 'emerald', 3.4)}
+              ${varChipHtml('nwcChange', 'ΔNWC', formulaState.nwcChange, 0.1, '亿', 'emerald', 3.4)}
               <span class="math-op">=</span>
               <span class="font-mono font-extrabold text-amber-600 dark:text-amber-400">${fmtFixed(dcf.fcff0, 1)} 亿</span>
             </div>
@@ -1605,7 +1610,7 @@
                 <span class="frac-num">
                   ${derivedChipHtml('预估归母净利', fmtFixed(val.netProfit, 2) + '亿')}
                   <span class="math-op">×</span>
-                  ${varChipHtml('targetPe', '目标 PE', base.targetPe, 0.5, 'x', 'indigo', 3.8)}
+                  ${varChipHtml('targetPe', '目标 PE', base.targetPe, 0.1, 'x', 'indigo', 3.8)}
                 </span>
                 <span class="frac-den">
                   ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
@@ -1629,7 +1634,7 @@
                   ${varChipHtml('payoutRatio', '股息支付率', base.payoutRatio, 1, '%', 'emerald', 3.8)}
                 </span>
                 <span class="frac-den">
-                  ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.6)}
+                  ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.01, '元', 'blue', 4.6)}
                 </span>
               </span>
               <span class="math-op">=</span>
@@ -1653,6 +1658,12 @@
         `;
       }
 
+      // 恢复横向滚动位置，防止滚轮微调右侧参数（如净债务）时公式区弹回最左端
+      const nextFormulaBox = body.querySelector('.formula-box-clean');
+      if (nextFormulaBox && prevScrollLeft > 0) {
+        nextFormulaBox.scrollLeft = prevScrollLeft;
+      }
+
       // 绑定变量芯片：悬停切换右侧参数释义（移开保持）+ 滚轮微调 + 点击弹出滚轮选数器
       body.querySelectorAll('[data-var]').forEach(chip => {
         const key = chip.dataset.var;
@@ -1664,7 +1675,10 @@
         });
         chip.addEventListener('wheel', e => {
           e.preventDefault();
-          const dir = e.deltaY < 0 ? 1 : -1;
+          e.stopPropagation();
+          const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+          if (!rawDelta) return;
+          const dir = rawDelta < 0 ? 1 : -1;
           const mult = e.shiftKey ? 5 : 1;
           setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
         }, { passive: false });
@@ -2107,22 +2121,41 @@
       const cardsContainer = document.getElementById('dividendYieldCards');
       const isDark = document.documentElement.classList.contains('dark');
 
-      const yieldTicks = [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0];
-      const points = yieldTicks.map(y => {
+      // 自适应 7 档股息率：以当前现价对应股息率四舍五入为原点，左 3 档高股息、右 3 档低股息（X 轴从高到低）
+      let tickStep = 1.0;
+      let centerYield = Math.round(val.divYieldRef);
+      if (!isFinite(val.divYieldRef) || val.divYieldRef <= 0) {
+        centerYield = 6.0;
+      } else if (val.divYieldRef < 3.5) {
+        tickStep = 0.5;
+        centerYield = Math.max(2.0, Math.round(val.divYieldRef * 2) / 2);
+      } else {
+        centerYield = Math.max(4, Math.round(val.divYieldRef));
+      }
+
+      const yieldTicks = [3, 2, 1, 0, -1, -2, -3].map(offset => Number((centerYield + offset * tickStep).toFixed(1)));
+      const fmtTick = tick => (tickStep === 1.0 ? `${Math.round(tick)}%` : `${fmtFixed(tick, 1)}%`);
+
+      const points = yieldTicks.map((y, idx) => {
         const price = val.dps > 0 ? val.dps / (y / 100) : 0;
         const impliedPe = val.eps > 0 ? price / val.eps : 0;
-        return { yieldPct: y, price, impliedPe };
+        return { yieldPct: y, price, impliedPe, isCenter: idx === 3 };
       });
 
       cardsContainer.innerHTML = points.map(pt => {
         const diffPct = base.refPrice > 0 ? ((pt.price - base.refPrice) / base.refPrice) * 100 : 0;
         const diffCls = diffPct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
         const clickablePe = Math.min(30.0, Math.max(2.0, Number(pt.impliedPe.toFixed(1))));
+        const cardStyle = pt.isCenter
+          ? 'bg-emerald-50/70 hover:bg-emerald-100/70 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700/80 ring-1 ring-emerald-500/20'
+          : 'bg-slate-50 hover:bg-emerald-50/70 dark:bg-slate-800/60 dark:hover:bg-emerald-950/40 border-slate-200/80 dark:border-slate-700/70';
         return `
-          <button type="button" data-select-pe="${clickablePe}" class="p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/70 dark:bg-slate-800/60 dark:hover:bg-emerald-950/40 border border-slate-200/80 dark:border-slate-700/70 text-left transition-colors group cursor-pointer">
-            <div class="flex items-center justify-between text-[11px] font-mono">
-              <span class="font-bold text-emerald-700 dark:text-emerald-400">股息率 ${fmtFixed(pt.yieldPct, 1)}%</span>
-              <span class="text-slate-400">${fmtFixed(pt.impliedPe, 1)}x PE</span>
+          <button type="button" data-select-pe="${clickablePe}" class="p-2.5 rounded-xl border text-left transition-colors group cursor-pointer ${cardStyle}">
+            <div class="flex items-center justify-between text-[11px] font-mono gap-1">
+              <span class="font-bold text-emerald-700 dark:text-emerald-400">
+                股息率 ${fmtTick(pt.yieldPct)}${pt.isCenter ? ' · 中枢' : ''}
+              </span>
+              <span class="text-slate-400">${fmtFixed(pt.impliedPe, 1)}x</span>
             </div>
             <div class="text-sm sm:text-base font-extrabold font-mono text-slate-900 dark:text-white mt-1">
               ${fmtFixed(pt.price, 2)} <span class="text-[11px] font-normal text-slate-400">元</span>
@@ -2148,84 +2181,108 @@
       }
 
       const width = 920;
-      const height = 310;
-      const padLeft = 68;
-      const padRight = 36;
-      const padTop = 30;
-      const padBottom = 46;
+      const height = 344;
+      const padLeft = 32;
+      const padRight = 92;
+      const padTop = 58;
+      const padBottom = 50;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
+      const axisRightX = padLeft + plotW;
+      const innerPadX = 40;
+      const xStart = padLeft + innerPadX;
+      const xEnd = axisRightX - innerPadX;
+      const curveSpanW = xEnd - xStart;
 
-      const xMin = 3.0;
-      const xMax = 10.0;
-      const maxCurvePrice = points[0].price;
-      const rawYMax = Math.max(maxCurvePrice, base.refPrice * 1.15, 10);
-      const yMax = Math.ceil(rawYMax / 10) * 10;
+      const xLeft = yieldTicks[0];
+      const xRight = yieldTicks[yieldTicks.length - 1];
+      const maxCurvePrice = Math.max(...points.map(p => p.price));
+      const rawYMax = Math.max(maxCurvePrice * 1.12, base.refPrice * 1.15, 5);
+      const yStepUnit = rawYMax <= 20 ? 2 : rawYMax <= 60 ? 5 : rawYMax <= 150 ? 10 : 25;
+      const yMax = Math.ceil(rawYMax / (yStepUnit * 5)) * (yStepUnit * 5);
       const yMin = 0;
 
-      const toX = yieldPct => padLeft + ((yieldPct - xMin) / (xMax - xMin)) * plotW;
-      const toY = price => padTop + plotH - ((price - yMin) / (yMax - yMin)) * plotH;
+      // X 轴从高股息到低股息（左高右低），左右对称留白避免最右侧股价胶囊与右侧 Y 轴重叠
+      const toX = yieldPct => xStart + ((xLeft - yieldPct) / Math.max(0.01, xLeft - xRight)) * curveSpanW;
+      const toY = price => padTop + plotH - ((price - yMin) / Math.max(0.01, yMax - yMin)) * plotH;
 
       const curveCoords = [];
-      for (let y = xMin; y <= xMax + 0.001; y += 0.1) {
-        const p = val.dps / (y / 100);
-        curveCoords.push(`${toX(y).toFixed(1)},${toY(p).toFixed(1)}`);
+      const samples = 120;
+      for (let i = 0; i <= samples; i++) {
+        const yPct = xLeft - ((xLeft - xRight) * i) / samples;
+        const p = val.dps / (yPct / 100);
+        curveCoords.push(`${toX(yPct).toFixed(1)},${toY(p).toFixed(1)}`);
       }
       const linePath = 'M ' + curveCoords.join(' L ');
-      const areaPath = `${linePath} L ${toX(xMax).toFixed(1)},${toY(0).toFixed(1)} L ${toX(xMin).toFixed(1)},${toY(0).toFixed(1)} Z`;
+      const areaPath = `${linePath} L ${toX(xRight).toFixed(1)},${toY(0).toFixed(1)} L ${toX(xLeft).toFixed(1)},${toY(0).toFixed(1)} Z`;
 
       let yGridHtml = '';
       for (let i = 0; i <= 5; i++) {
         const v = (yMax / 5) * i;
         const yPos = toY(v);
         yGridHtml += `
-          <line x1="${padLeft}" y1="${yPos}" x2="${width - padRight}" y2="${yPos}" stroke="${isDark ? '#1e293b' : '#e2e8f0'}" stroke-dasharray="4 4" stroke-width="1" />
-          <text x="${padLeft - 10}" y="${yPos + 4}" text-anchor="end" fill="${isDark ? '#94a3b8' : '#64748b'}" font-size="11" font-family="JetBrains Mono, monospace">${fmtFixed(v, 1)}</text>
+          <line x1="${padLeft}" y1="${yPos}" x2="${axisRightX}" y2="${yPos}" stroke="${isDark ? '#1e293b' : '#e2e8f0'}" stroke-dasharray="4 4" stroke-width="1" />
+          <text x="${axisRightX + 10}" y="${yPos + 4}" text-anchor="start" fill="${isDark ? '#94a3b8' : '#64748b'}" font-size="11" font-family="JetBrains Mono, monospace">${fmtFixed(v, 1)}</text>
         `;
       }
 
       let xGridHtml = '';
-      yieldTicks.forEach(tick => {
+      yieldTicks.forEach((tick, idx) => {
         const xPos = toX(tick);
+        const isCenter = idx === 3;
         xGridHtml += `
           <line x1="${xPos}" y1="${padTop}" x2="${xPos}" y2="${padTop + plotH}" stroke="${isDark ? '#1e293b' : '#f1f5f9'}" stroke-width="1" />
-          <text x="${xPos}" y="${padTop + plotH + 20}" text-anchor="middle" fill="${isDark ? '#94a3b8' : '#475569'}" font-size="11" font-weight="bold" font-family="JetBrains Mono, monospace">${fmtFixed(tick, 1)}%</text>
+          <text x="${xPos}" y="${padTop + plotH + 20}" text-anchor="middle" fill="${isCenter ? (isDark ? '#34d399' : '#059669') : (isDark ? '#94a3b8' : '#475569')}" font-size="${isCenter ? '11.5' : '11'}" font-weight="bold" font-family="JetBrains Mono, monospace">${fmtTick(tick)}</text>
         `;
       });
 
       const refY = toY(base.refPrice);
-      const refInRange = val.divYieldRef >= xMin && val.divYieldRef <= xMax;
-      const refX = toX(Math.min(xMax, Math.max(xMin, val.divYieldRef)));
-      let refLineHtml = '';
-      if (base.refPrice <= yMax) {
-        refLineHtml += `
-          <line x1="${padLeft}" y1="${refY}" x2="${width - padRight}" y2="${refY}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 4" />
-          <rect x="${width - padRight - 148}" y="${Math.max(padTop, refY - 22)}" width="144" height="18" rx="4" fill="#f59e0b" />
-          <text x="${width - padRight - 76}" y="${Math.max(padTop + 12, refY - 10)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="bold" font-family="JetBrains Mono, monospace">
-            现价 ${fmtFixed(base.refPrice, 2)}元 (${fmtFixed(val.divYieldRef, 2)}%)
-          </text>
-        `;
-        if (refInRange) {
-          refLineHtml += `<circle cx="${refX}" cy="${refY}" r="6" fill="#f59e0b" stroke="#ffffff" stroke-width="2" />`;
-        }
-      }
+      const refInRange = val.divYieldRef <= xLeft && val.divYieldRef >= xRight;
+      const refX = toX(Math.min(xLeft, Math.max(xRight, val.divYieldRef)));
+      const legendBg = isDark ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)';
+      const legendBorder = isDark ? '#334155' : '#e2e8f0';
+      const legendText = isDark ? '#e2e8f0' : '#334155';
+      const refLegendText = `现价标点 ¥${fmtFixed(base.refPrice, 2)} (${fmtFixed(val.divYieldRef, 2)}%)`;
+      const legendW = Math.max(176, refLegendText.length * 7.6 + 26);
+      const refLegendHtml = `
+        <g pointer-events="none">
+          <rect x="${padLeft}" y="12" width="${legendW}" height="24" rx="12" fill="${legendBg}" stroke="${legendBorder}" stroke-width="1" />
+          <circle cx="${padLeft + 14}" cy="24" r="5" fill="#f59e0b" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.8" />
+          <text x="${padLeft + 25}" y="28" fill="${legendText}" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${refLegendText}</text>
+        </g>
+      `;
+      const refPointHtml = (base.refPrice <= yMax && refInRange)
+        ? `<circle cx="${refX}" cy="${refY}" r="6.2" fill="#f59e0b" stroke="#ffffff" stroke-width="2.2" />`
+        : '';
 
       let nodesHtml = '';
-      points.forEach((pt, idx) => {
+      points.forEach(pt => {
         const cx = toX(pt.yieldPct);
         const cy = toY(pt.price);
-        const labelOffsetY = idx === 0 ? 18 : -11;
+        const labelOffsetY = -11;
+        const priceStr = fmtFixed(pt.price, 2);
+        const pillW = Math.max(46, priceStr.length * 7.2 + 12);
+        const pillX = Math.min(axisRightX - pillW - 6, Math.max(padLeft + 4, cx - pillW / 2));
         nodesHtml += `
           <g>
-            <circle cx="${cx}" cy="${cy}" r="5" fill="#059669" stroke="#ffffff" stroke-width="2" />
-            <rect x="${cx - 24}" y="${cy + labelOffsetY - 11}" width="48" height="15" rx="4" fill="${isDark ? '#064e3b' : '#ecfdf5'}" stroke="${isDark ? '#059669' : '#a7f3d0'}" stroke-width="1" />
-            <text x="${cx}" y="${cy + labelOffsetY}" text-anchor="middle" fill="${isDark ? '#6ee7b7' : '#065f46'}" font-size="10.5" font-weight="bold" font-family="JetBrains Mono, monospace">${fmtFixed(pt.price, 2)}</text>
+            <circle cx="${cx}" cy="${cy}" r="${pt.isCenter ? '5.5' : '4.5'}" fill="#059669" stroke="#ffffff" stroke-width="2" />
+            <rect x="${pillX.toFixed(1)}" y="${cy + labelOffsetY - 11}" width="${pillW.toFixed(1)}" height="15" rx="4" fill="${isDark ? '#064e3b' : '#ecfdf5'}" stroke="${isDark ? '#059669' : '#a7f3d0'}" stroke-width="1" />
+            <text x="${(pillX + pillW / 2).toFixed(1)}" y="${cy + labelOffsetY}" text-anchor="middle" fill="${isDark ? '#6ee7b7' : '#065f46'}" font-size="10.5" font-weight="bold" font-family="JetBrains Mono, monospace">${priceStr}</text>
           </g>
         `;
       });
 
+      const crossLineColor = isDark ? '#38bdf8' : '#0f172a';
+      const crossTagFill = isDark ? '#0284c7' : '#0f172a';
+      const crossCardBg = isDark ? 'rgba(15,23,42,0.96)' : 'rgba(255,255,255,0.97)';
+      const crossCardBorder = isDark ? '#334155' : '#cbd5e1';
+      const crossCardText = isDark ? '#f8fafc' : '#0f172a';
+      const crossCardMuted = isDark ? '#94a3b8' : '#64748b';
+      const cardW = 158;
+      const cardH = 38;
+
       container.innerHTML = `
-        <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none">
+        <svg id="dividendCurveSvg" viewBox="0 0 ${width} ${height}" class="w-full h-auto select-none">
           <defs>
             <linearGradient id="divAreaGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#10b981" stop-opacity="0.28" />
@@ -2234,16 +2291,115 @@
           </defs>
           ${yGridHtml}
           ${xGridHtml}
-          <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
-          <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
-          <text x="16" y="${padTop + plotH / 2}" transform="rotate(-90, 16, ${padTop + plotH / 2})" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">对应合理股价 (元/股)</text>
-          <text x="${padLeft + plotW / 2}" y="${height - 6}" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">预期股息率 X 轴 (%)</text>
+          <line x1="${axisRightX}" y1="${padTop}" x2="${axisRightX}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
+          <line x1="${padLeft}" y1="${padTop + plotH}" x2="${axisRightX}" y2="${padTop + plotH}" stroke="${isDark ? '#475569' : '#94a3b8'}" stroke-width="1.5" />
+          <text x="${width - 12}" y="${padTop + plotH / 2}" transform="rotate(90, ${width - 12}, ${padTop + plotH / 2})" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">对应合理股价 (元/股)</text>
+          <text x="${padLeft + plotW / 2}" y="${height - 8}" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}" font-size="11" font-weight="bold">预期股息率 X 轴（由高到低 % · 中枢 ${fmtTick(centerYield)}）</text>
           <path d="${areaPath}" fill="url(#divAreaGrad)" />
           <path d="${linePath}" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" />
-          ${refLineHtml}
           ${nodesHtml}
+          ${refPointHtml}
+          ${refLegendHtml}
+
+          <!-- 交互投影坐标层（仅保留曲线向下的纵向虚线与向右的横向虚线，小号摘要卡紧跟曲线股价卡片上方且严禁越界） -->
+          <g id="divCrosshairLayer" style="display:none; pointer-events:none;">
+            <line id="divCrossVLine" x1="${xStart}" y1="${padTop}" x2="${xStart}" y2="${padTop + plotH}" stroke="${crossLineColor}" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.72" />
+            <line id="divCrossHLine" x1="${xStart}" y1="${padTop}" x2="${axisRightX}" y2="${padTop}" stroke="${crossLineColor}" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.72" />
+            <circle id="divCrossHalo" cx="${xStart}" cy="${padTop}" r="11" fill="#10b981" opacity="0.22" />
+            <circle id="divCrossDot" cx="${xStart}" cy="${padTop}" r="5.5" fill="#10b981" stroke="#ffffff" stroke-width="2.2" />
+
+            <!-- X 轴实时读数胶囊 -->
+            <rect id="divCrossXRect" x="0" y="${padTop + plotH + 4}" width="58" height="20" rx="5" fill="${crossTagFill}" />
+            <text id="divCrossXText" x="0" y="${padTop + plotH + 17.5}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800" font-family="JetBrains Mono, monospace">0.00%</text>
+
+            <!-- 右侧 Y 轴实时读数胶囊 -->
+            <rect id="divCrossYRect" x="${axisRightX + 4}" y="0" width="64" height="20" rx="5" fill="${crossTagFill}" />
+            <text id="divCrossYText" x="${axisRightX + 36}" y="0" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800" font-family="JetBrains Mono, monospace">¥0.00</text>
+
+            <!-- 紧贴曲线点股价胶囊上方的紧凑摘要浮窗（左右严格限定在坐标轴边界内） -->
+            <g id="divCrossCard">
+              <rect x="0" y="0" width="${cardW}" height="${cardH}" rx="7" fill="${crossCardBg}" stroke="${crossCardBorder}" stroke-width="1.1" />
+              <text id="divCrossCardMain" x="${cardW / 2}" y="15" text-anchor="middle" fill="${crossCardText}" font-size="10" font-weight="800" font-family="JetBrains Mono, monospace"></text>
+              <text id="divCrossCardMeta" x="${cardW / 2}" y="29.5" text-anchor="middle" fill="${crossCardMuted}" font-size="9.5" font-weight="600" font-family="JetBrains Mono, monospace"></text>
+            </g>
+          </g>
+
+          <!-- 透明交互热区 -->
+          <rect id="divHitOverlay" x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair;" />
         </svg>
       `;
+
+      const svgEl = container.querySelector('#dividendCurveSvg');
+      const hitOverlay = container.querySelector('#divHitOverlay');
+      const crossLayer = container.querySelector('#divCrosshairLayer');
+      if (svgEl && hitOverlay && crossLayer) {
+        const vLine = container.querySelector('#divCrossVLine');
+        const hLine = container.querySelector('#divCrossHLine');
+        const halo = container.querySelector('#divCrossHalo');
+        const dot = container.querySelector('#divCrossDot');
+        const xRect = container.querySelector('#divCrossXRect');
+        const xText = container.querySelector('#divCrossXText');
+        const yRect = container.querySelector('#divCrossYRect');
+        const yText = container.querySelector('#divCrossYText');
+        const card = container.querySelector('#divCrossCard');
+        const cardMain = container.querySelector('#divCrossCardMain');
+        const cardMeta = container.querySelector('#divCrossCardMeta');
+
+        const updateCrosshair = clientX => {
+          const rect = svgEl.getBoundingClientRect();
+          if (!rect.width) return;
+          const svgX = ((clientX - rect.left) / rect.width) * width;
+          const cx = Math.max(xStart, Math.min(xEnd, svgX));
+          const ratio = (cx - xStart) / curveSpanW;
+          const yPct = xLeft - ratio * (xLeft - xRight);
+          const curvePrice = val.dps / (yPct / 100);
+          const cy = Math.max(padTop, Math.min(padTop + plotH, toY(curvePrice)));
+          const impliedPe = val.eps > 0 ? curvePrice / val.eps : 0;
+          const diffPct = base.refPrice > 0 ? ((curvePrice - base.refPrice) / base.refPrice) * 100 : 0;
+
+          // 仅保留曲线下方（到 X 轴）和曲线右方（到右侧 Y 轴）的直角投影虚线
+          vLine.setAttribute('x1', cx.toFixed(1));
+          vLine.setAttribute('y1', cy.toFixed(1));
+          vLine.setAttribute('x2', cx.toFixed(1));
+          vLine.setAttribute('y2', (padTop + plotH).toFixed(1));
+
+          hLine.setAttribute('x1', cx.toFixed(1));
+          hLine.setAttribute('y1', cy.toFixed(1));
+          hLine.setAttribute('x2', axisRightX.toFixed(1));
+          hLine.setAttribute('y2', cy.toFixed(1));
+
+          halo.setAttribute('cx', cx.toFixed(1));
+          halo.setAttribute('cy', cy.toFixed(1));
+          dot.setAttribute('cx', cx.toFixed(1));
+          dot.setAttribute('cy', cy.toFixed(1));
+
+          const xTagW = 58;
+          const xTagX = Math.max(padLeft, Math.min(axisRightX - xTagW, cx - xTagW / 2));
+          xRect.setAttribute('x', xTagX.toFixed(1));
+          xText.setAttribute('x', (xTagX + xTagW / 2).toFixed(1));
+          xText.textContent = `${fmtFixed(yPct, 2)}%`;
+
+          const yTagY = Math.max(padTop - 4, Math.min(padTop + plotH - 16, cy - 10));
+          yRect.setAttribute('y', yTagY.toFixed(1));
+          yText.setAttribute('y', (yTagY + 13.5).toFixed(1));
+          yText.textContent = `¥${fmtFixed(curvePrice, 2)}`;
+
+          // 紧贴节点上方股价小方框（cy - 22）之上 6px 显示，且水平严格锁定在 [padLeft, axisRightX] 内不越界
+          const cardX = Math.max(padLeft, Math.min(axisRightX - cardW, cx - cardW / 2));
+          const cardY = Math.max(4, cy - 28 - cardH);
+          card.setAttribute('transform', `translate(${cardX.toFixed(1)}, ${cardY.toFixed(1)})`);
+          cardMain.textContent = `股息 ${fmtFixed(yPct, 2)}% · ¥${fmtFixed(curvePrice, 2)}`;
+          cardMeta.textContent = `较现价 ${diffPct >= 0 ? '+' : ''}${fmtFixed(diffPct, 1)}% · PE ${fmtFixed(impliedPe, 1)}x`;
+
+          crossLayer.style.display = '';
+        };
+
+        hitOverlay.addEventListener('mousemove', e => updateCrosshair(e.clientX));
+        hitOverlay.addEventListener('mouseenter', e => updateCrosshair(e.clientX));
+        hitOverlay.addEventListener('mouseleave', () => {
+          crossLayer.style.display = 'none';
+        });
+      }
     }
 
     function renderWaterfall(earnings) {
@@ -2497,6 +2653,35 @@
       return Number((parseFloat(intStr + decStr) * sign).toFixed(cfg.decDigits));
     }
 
+    function stepDrumDigit(idx, delta) {
+      if (!drumCtx) return;
+      const { cfg, digits } = drumCtx;
+      const totalDigits = digits.length;
+      const maxUnits = Math.pow(10, totalDigits) - 1;
+      let curUnits = 0;
+      for (let i = 0; i < totalDigits; i++) {
+        curUnits = curUnits * 10 + digits[i];
+      }
+      const placeUnit = Math.pow(10, totalDigits - 1 - idx);
+      let nextUnits = curUnits + delta * placeUnit;
+
+      if (nextUnits < 0) {
+        if (cfg.allowNeg) {
+          drumCtx.sign *= -1;
+          nextUnits = Math.min(maxUnits, -nextUnits);
+        } else {
+          nextUnits = 0;
+        }
+      } else if (nextUnits > maxUnits) {
+        nextUnits = maxUnits;
+      }
+
+      const nextStr = String(nextUnits).padStart(totalDigits, '0');
+      drumCtx.digits = [...nextStr].map(Number);
+      if (nextUnits === 0 && !cfg.allowNeg) drumCtx.sign = 1;
+      renderDrumColumns();
+    }
+
     function renderDrumColumns() {
       if (!drumCtx) return;
       const { cfg, digits, sign } = drumCtx;
@@ -2506,17 +2691,18 @@
       digits.forEach((d, idx) => {
         const isInt = idx < cfg.intDigits;
         const lbl = isInt ? (PLACE_LABELS_INT[cfg.intDigits - 1 - idx] || '') : (PLACE_LABELS_DEC[idx - cfg.intDigits] || '');
-        const prev = (d + 1) % 10;
-        const next = (d + 9) % 10;
+        // 上大下小排布：上方为 d+1，中间为 d，下方为 d-1（与外部芯片悬停滚轮“上大下小”完全一致）
+        const topVal = (d + 1) % 10;
+        const botVal = (d + 9) % 10;
         if (cfg.decDigits > 0 && idx === cfg.intDigits) html += '<span class="drum-dot">.</span>';
         html += `
           <div class="drum-col" data-dcol="${idx}">
             <span class="drum-col-lbl">${lbl}</span>
             <button type="button" class="drum-arrow" data-darrow="${idx}" data-dir="1" aria-label="加一">▲</button>
             <div class="drum-wheel font-mono" data-dwheel="${idx}">
-              <div class="drum-slot adj" data-dset="${idx}" data-val="${prev}">${prev}</div>
+              <div class="drum-slot adj" data-dstep="${idx}" data-dir="1">${topVal}</div>
               <div class="drum-slot cur">${d}</div>
-              <div class="drum-slot adj" data-dset="${idx}" data-val="${next}">${next}</div>
+              <div class="drum-slot adj" data-dstep="${idx}" data-dir="-1">${botVal}</div>
             </div>
             <button type="button" class="drum-arrow" data-darrow="${idx}" data-dir="-1" aria-label="减一">▼</button>
           </div>
@@ -2530,22 +2716,19 @@
         w.addEventListener('wheel', e => {
           e.preventDefault();
           const idx = Number(w.dataset.dwheel);
+          // 鼠标滚轮向上拨（deltaY < 0）→ 数值变大（+1 并自动进位）；向下拨（deltaY > 0）→ 数值变小（-1 并自动借位）
           const dir = e.deltaY < 0 ? 1 : -1;
-          drumCtx.digits[idx] = (drumCtx.digits[idx] + dir + 10) % 10;
-          renderDrumColumns();
+          stepDrumDigit(idx, dir);
         }, { passive: false });
       });
       drumColsEl.querySelectorAll('[data-darrow]').forEach(b => {
         b.onclick = () => {
-          const idx = Number(b.dataset.darrow);
-          drumCtx.digits[idx] = (drumCtx.digits[idx] + Number(b.dataset.dir) + 10) % 10;
-          renderDrumColumns();
+          stepDrumDigit(Number(b.dataset.darrow), Number(b.dataset.dir));
         };
       });
-      drumColsEl.querySelectorAll('[data-dset]').forEach(s => {
+      drumColsEl.querySelectorAll('[data-dstep]').forEach(s => {
         s.onclick = () => {
-          drumCtx.digits[Number(s.dataset.dset)] = Number(s.dataset.val);
-          renderDrumColumns();
+          stepDrumDigit(Number(s.dataset.dstep), Number(s.dataset.dir));
         };
       });
     }
@@ -2681,11 +2864,34 @@
     }
 
     // 6. 一维估值标尺 & 紧凑行式情景快照对比
-    function allocateNextRulerId() {
-      const used = new Set(rulerPoints.map(p => Number(p.id)));
-      let id = 1;
-      while (used.has(id)) id++;
-      return id;
+    function normalizeRulerPointIds() {
+      let changed = false;
+      rulerPoints.forEach((pt, idx) => {
+        const oldId = Number(pt.id);
+        const newId = idx + 1;
+        if (oldId !== newId) {
+          changed = true;
+          pt.id = newId;
+          if (typeof pt.note === 'string' && oldId) {
+            pt.note = pt.note.replace(new RegExp(`^(PE 法|DCF 法)情景 #${oldId}$`), `$1情景 #${newId}`);
+          }
+        }
+      });
+      nextRulerId = rulerPoints.length + 1;
+      return changed;
+    }
+
+    function deleteRulerPoint(delId) {
+      const idx = rulerPoints.findIndex(p => Number(p.id) === Number(delId));
+      if (idx === -1) return;
+      rulerPoints.splice(idx, 1);
+      normalizeRulerPointIds();
+      saveRulerPoints();
+      if (activeRulerModalPoint && Number(activeRulerModalPoint.id) === Number(delId)) {
+        closeRulerModal();
+      }
+      if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
+      showToast(`已删除 #${delId} 号对比点`);
     }
 
     function loadRulerPoints() {
@@ -2695,7 +2901,9 @@
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           rulerPoints = parsed.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
-          nextRulerId = allocateNextRulerId();
+          if (normalizeRulerPointIds()) {
+            saveRulerPoints();
+          }
         }
       } catch (e) {}
     }
@@ -2712,7 +2920,7 @@
       const isPe = method === 'PE';
       const safePePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
       const price = Number((isPe ? safePePrice : dcf.dcfPrice).toFixed(2));
-      const newId = allocateNextRulerId();
+      const newId = rulerPoints.length + 1;
       const noteEl = document.getElementById('rulerNoteInput');
       const rawNote = noteEl ? noteEl.value.trim() : '';
       const note = rawNote || `${isPe ? 'PE 法' : 'DCF 法'}情景 #${newId}`;
@@ -2749,8 +2957,7 @@
         snapshot,
         createdAt: new Date().toISOString()
       });
-      rulerPoints.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
-      nextRulerId = allocateNextRulerId();
+      normalizeRulerPointIds();
       if (noteEl) noteEl.value = '';
       saveRulerPoints();
       if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
@@ -3079,7 +3286,7 @@
         });
       });
 
-      // Render Compact Row List: [序号 情景标签 估值方法对应的2个tag 目标价 现价差额]
+      // Render Compact Row List: [序号 情景标签 估值方法对应的2个tag 目标价 现价差额 删除]
       if (rulerPoints.length === 0) {
         listEl.innerHTML = '<div class="px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500">暂无对比情景，在上方 PE / DCF 公式卡片右上角输入情景标签并点击「加入估值标尺」即可留存快照对比</div>';
       } else {
@@ -3090,6 +3297,7 @@
             <span>估值方法 &amp; 核心参数</span>
             <span class="text-right">目标价</span>
             <span class="text-right">现价差额</span>
+            <span class="text-center">操作</span>
           </div>
         `;
         const rows = rulerPoints.map(pt => {
@@ -3111,10 +3319,25 @@
               </div>
               <span class="font-mono text-right font-extrabold text-slate-900 dark:text-white">¥${fmtFixed(pt.price, 2)}</span>
               <span class="font-mono text-right font-bold ${diffCls}">${sign}${fmtFixed(diff, 2)} (${sign}${fmtFixed(up, 1)}%)</span>
+              <div class="flex justify-center">
+                <button type="button" data-rdelid="${pt.id}"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                  title="删除 #${pt.id}" aria-label="删除 #${pt.id}">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              </div>
             </div>
           `;
         }).join('');
         listEl.innerHTML = head + rows;
+        listEl.querySelectorAll('[data-rdelid]').forEach(btn => {
+          btn.onclick = e => {
+            e.stopPropagation();
+            deleteRulerPoint(Number(btn.dataset.rdelid));
+          };
+        });
         listEl.querySelectorAll('[data-rrowid]').forEach(el => {
           el.onclick = () => {
             const pt = rulerPoints.find(x => x.id === Number(el.dataset.rrowid));
@@ -3220,12 +3443,7 @@
     if (rulerModalDeleteBtn) {
       rulerModalDeleteBtn.onclick = () => {
         if (!activeRulerModalPoint) return;
-        const delId = activeRulerModalPoint.id;
-        rulerPoints = rulerPoints.filter(p => p.id !== delId);
-        saveRulerPoints();
-        closeRulerModal();
-        if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
-        showToast(`已删除 #${delId} 号对比点`);
+        deleteRulerPoint(activeRulerModalPoint.id);
       };
     }
     if (rulerModalApplyBtn) {
