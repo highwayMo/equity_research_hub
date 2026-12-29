@@ -131,6 +131,11 @@
       meaning: '上方模块 01 经营假设测算出的年度归母净利润，是计算基期 FCFF₀ 的起点。',
       tip: '公式关系：FCFF₀ ≈ 归母净利 + D&A 折旧 − CapEx − ΔNWC。'
     },
+    '总股本': {
+      zh: '总股本（联动顶部设定）',
+      meaning: '公司已经发行的全部股份总数。总市值 ÷ 总股本 = 每股股价；净利润 ÷ 总股本 = EPS。',
+      tip: '联动说明：此处直接读取上方模块 01 右上角锁定的「总股本」；如需调整请点击右上角总股本芯片弹出滚轮选数器。'
+    },
     'EPS': {
       zh: '每股收益（Earnings Per Share）',
       meaning: '平均每一股股份对应赚到的净利润，计算方式为：归母净利润 ÷ 总股本。',
@@ -393,17 +398,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <div class="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <label for="totalSharesInput" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">总股本 (亿股)</label>
-                <input id="totalSharesInput" type="number" step="0.01" min="0.1" max="50000" value="${baseDefaults.totalShares}"
-                  class="w-16 text-right font-mono text-sm font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-1 focus:ring-blue-500 rounded px-1" />
-              </div>
-
-              <div class="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <label for="refPriceInput" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">参考现价 (元)</label>
-                <input id="refPriceInput" type="number" step="0.01" min="0.01" max="50000" value="${baseDefaults.refPrice}"
-                  class="w-16 text-right font-mono text-sm font-bold text-slate-900 dark:text-white bg-transparent focus:outline-none focus:ring-1 focus:ring-blue-500 rounded px-1" />
-              </div>
+              <div id="headerBaseChips" class="flex flex-wrap items-center gap-2"></div>
 
               <button id="resetAllBtn" type="button"
                 class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer">
@@ -420,8 +415,10 @@
           </div>
         </section>
 
-        <!-- 隐藏估值基础输入（由公式工作台和对照表统一读写） -->
+        <!-- 隐藏估值基础输入（由顶部芯片、公式工作台和对照表统一读写） -->
         <div class="hidden" aria-hidden="true">
+          <input id="totalSharesInput" type="number" step="0.01" min="0.1" max="50000" value="${baseDefaults.totalShares}" />
+          <input id="refPriceInput" type="number" step="0.01" min="0.01" max="50000" value="${baseDefaults.refPrice}" />
           <input id="targetPeInput" type="number" value="${baseDefaults.targetPe}" />
           <input id="payoutRatioInput" type="number" value="${baseDefaults.payoutRatio}" />
         </div>
@@ -444,10 +441,23 @@
               </button>
             </div>
 
-            <button id="resetFormulaBtn" type="button"
-              class="text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline cursor-pointer">
-              重置估值公式参数
-            </button>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <div id="formulaPinControls" class="flex flex-wrap items-center gap-2">
+                <input id="rulerNoteInput" type="text" placeholder="情景标签（如：偏谨慎测算）"
+                  class="w-36 sm:w-44 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500" />
+                <button id="formulaPinToRulerBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m0 0l-4-4m4 4l4-4M5 4h14"></path>
+                  </svg>
+                  <span id="formulaPinBtnLabel">加入估值标尺</span>
+                </button>
+              </div>
+              <button id="resetFormulaBtn" type="button"
+                class="text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline cursor-pointer whitespace-nowrap ml-1">
+                重置估值公式参数
+              </button>
+            </div>
           </div>
 
           <div class="flex-1 flex flex-col lg:flex-row gap-4 min-h-0">
@@ -468,20 +478,10 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-600 text-white font-mono">标尺对比</span>
               <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">一维估值标尺 · 多情景结果对比</h2>
-              <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">把不同参数算出的目标价钉到价格尺上，悬浮看摘要，点击行或点位回填参数</span>
+              <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">在上方估值公式卡片钉入结果，悬浮看摘要，点击点位或行回填参数</span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <input id="rulerNoteInput" type="text" placeholder="情景标签（如：偏谨慎测算）"
-                class="w-40 sm:w-48 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500" />
-              <button id="rulerAddPeBtn" type="button"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors cursor-pointer whitespace-nowrap">
-                + 加入 PE
-              </button>
-              <button id="rulerAddDcfBtn" type="button"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold transition-colors cursor-pointer whitespace-nowrap">
-                + 加入 DCF
-              </button>
+            <div class="flex items-center gap-2 text-xs">
               <button id="rulerClearBtn" type="button"
                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors cursor-pointer">
                 清空
@@ -760,6 +760,7 @@
       }
       if (spec.key === '预估归母净利') return `${fmtFixed(val.netProfit, 2)} 亿`;
       if (spec.key === '归母净利') return `${fmtFixed(val.netProfit, 1)} 亿`;
+      if (spec.key === '总股本') return `${formatChipValue('totalShares', lastRenderContext.base.totalShares)} 亿股`;
       if (spec.key === 'EPS') return `${fmtFixed(val.eps, 2)} 元`;
       if (spec.key === 'FCFF₀') return `${fmtFixed(dcf.fcff0, 1)} 亿`;
       if (spec.key === 'FCFFₙ₊₁') return `${fmtFixed(dcf.cfN1, 1)} 亿`;
@@ -1257,6 +1258,41 @@
     }
 
     // 3. 各通用模块渲染函数
+    function renderHeaderBaseChips(base) {
+      const slot = document.getElementById('headerBaseChips');
+      if (!slot) return;
+      slot.innerHTML = `
+        ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 5.4)}
+        ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.8)}
+      `;
+      slot.querySelectorAll('[data-var]').forEach(chip => {
+        const key = chip.dataset.var;
+        const step = Number(chip.dataset.step);
+        const label = chip.dataset.label;
+        const unit = chip.dataset.unit || '';
+        chip.addEventListener('wheel', e => {
+          e.preventDefault();
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const mult = e.shiftKey ? 5 : 1;
+          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
+        }, { passive: false });
+        chip.addEventListener('click', e => {
+          if (e.target.closest('[data-nudge]')) return;
+          openDrumPicker(chip, key, label, unit, '#headerBaseChips');
+        });
+        if (lastBumpedVar && key === lastBumpedVar) chip.classList.add('wheel-bump');
+      });
+      slot.querySelectorAll('[data-nudge]').forEach(btn => {
+        btn.onclick = e => {
+          e.stopPropagation();
+          const key = btn.dataset.nudge;
+          const dir = Number(btn.dataset.dir);
+          const step = Number(btn.closest('[data-var]').dataset.step);
+          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step, true);
+        };
+      });
+    }
+
     function renderFormulaWorkbench(base, val, dcf) {
       const isDark = document.documentElement.classList.contains('dark');
       const body = document.getElementById('formulaBody');
@@ -1435,7 +1471,7 @@
               <span class="text-xs font-bold text-slate-500 dark:text-slate-400">市场定价</span>
               ${varChipHtml('refPrice', '参考现价', base.refPrice, 0.1, '元', 'blue', 4.6)}
               <span class="math-op">×</span>
-              ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+              ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
               <span class="math-op">+</span>
               ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
               <span class="math-op">=</span>
@@ -1526,7 +1562,7 @@
                   ${varChipHtml('netDebt', '净债务', formulaState.netDebt, 5, '亿', 'slate', 4.6)}
                 </span>
                 <span class="frac-den">
-                  ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+                  ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
                 </span>
               </span>
               <span class="math-op">=</span>
@@ -1572,7 +1608,7 @@
                   ${varChipHtml('targetPe', '目标 PE', base.targetPe, 0.5, 'x', 'indigo', 3.8)}
                 </span>
                 <span class="frac-den">
-                  ${varChipHtml('totalShares', '总股本', base.totalShares, 0.1, '亿股', 'blue', 4.8)}
+                  ${derivedChipHtml('总股本', formatChipValue('totalShares', base.totalShares) + '亿股')}
                 </span>
               </span>
               <span class="math-op">× (1 −</span>
@@ -1634,7 +1670,7 @@
         }, { passive: false });
         chip.addEventListener('click', e => {
           if (e.target.closest('[data-nudge]')) return;
-          openDrumPicker(chip, key, label, unit);
+          openDrumPicker(chip, key, label, unit, '#formulaBody');
         });
         if (lastBumpedVar && key === lastBumpedVar) chip.classList.add('wheel-bump');
       });
@@ -1656,7 +1692,6 @@
           setFormulaVarValue(key, getFormulaVarValue(key) + dir * step, true);
         };
       });
-      lastBumpedVar = null;
 
       body.querySelectorAll('[data-rev-target]').forEach(btn => {
         btn.onclick = () => {
@@ -2515,11 +2550,11 @@
       });
     }
 
-    function openDrumPicker(chipEl, key, label, unit) {
+    function openDrumPicker(chipEl, key, label, unit, scopeSelector = '') {
       const cfg = VAR_CONFIG[key] || { intDigits: 5, decDigits: 2, allowNeg: false };
       const originRect = chipEl.getBoundingClientRect();
       const { sign, digits } = valueToDigits(getFormulaVarValue(key), cfg);
-      drumCtx = { key, cfg, sign, digits, originRect };
+      drumCtx = { key, cfg, sign, digits, originRect, scopeSelector };
       drumTitleEl.textContent = label;
       drumUnitTagEl.textContent = unit || '数值';
       drumDirectUnit.textContent = unit || '';
@@ -2550,7 +2585,9 @@
         setFormulaVarValue(ctx.key, finalVal, true);
       }
       const targetRect = drumDialog.getBoundingClientRect();
-      const latestChip = document.querySelector(`[data-var="${ctx.key}"]`);
+      const scopeRoot = ctx.scopeSelector ? document.querySelector(ctx.scopeSelector) : document;
+      const latestChip = (scopeRoot && scopeRoot.querySelector(`[data-var="${ctx.key}"]`))
+        || document.querySelector(`[data-var="${ctx.key}"]`);
       const rect = latestChip ? latestChip.getBoundingClientRect() : ctx.originRect;
       const dx = (rect.left + rect.width / 2) - (targetRect.left + targetRect.width / 2);
       const dy = (rect.top + rect.height / 2) - (targetRect.top + targetRect.height / 2);
@@ -2613,7 +2650,9 @@
       };
       const dcf = computeDcfMetrics(base, netProfit);
 
+      renderHeaderBaseChips(base);
       renderFormulaWorkbench(base, val, dcf);
+      lastBumpedVar = null;
       renderValuationRuler(base, val, dcf);
       renderKpiBoard(base, val, earnings);
       renderDividendChart(base, val);
@@ -2642,14 +2681,21 @@
     }
 
     // 6. 一维估值标尺 & 紧凑行式情景快照对比
+    function allocateNextRulerId() {
+      const used = new Set(rulerPoints.map(p => Number(p.id)));
+      let id = 1;
+      while (used.has(id)) id++;
+      return id;
+    }
+
     function loadRulerPoints() {
       try {
         const raw = localStorage.getItem(RULER_STORAGE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          rulerPoints = parsed;
-          nextRulerId = rulerPoints.reduce((mx, p) => Math.max(mx, Number(p.id) || 0), 0) + 1;
+          rulerPoints = parsed.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+          nextRulerId = allocateNextRulerId();
         }
       } catch (e) {}
     }
@@ -2666,9 +2712,10 @@
       const isPe = method === 'PE';
       const safePePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
       const price = Number((isPe ? safePePrice : dcf.dcfPrice).toFixed(2));
+      const newId = allocateNextRulerId();
       const noteEl = document.getElementById('rulerNoteInput');
       const rawNote = noteEl ? noteEl.value.trim() : '';
-      const note = rawNote || `${isPe ? 'PE 法' : 'DCF 法'}情景 #${nextRulerId}`;
+      const note = rawNote || `${isPe ? 'PE 法' : 'DCF 法'}情景 #${newId}`;
 
       const snapshot = buildUnifiedSnapshot();
       const params = {
@@ -2693,7 +2740,7 @@
         : [`WACC ${fmtFixed(formulaState.wacc, 1)}%`, `g ${fmtFixed(formulaState.fcfGrowth, 1)}%`];
 
       rulerPoints.push({
-        id: nextRulerId++,
+        id: newId,
         method,
         price,
         note,
@@ -2702,10 +2749,12 @@
         snapshot,
         createdAt: new Date().toISOString()
       });
+      rulerPoints.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+      nextRulerId = allocateNextRulerId();
       if (noteEl) noteEl.value = '';
       saveRulerPoints();
       if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
-      showToast(`已将 #${nextRulerId - 1} (${method} ¥${fmtFixed(price, 2)}) 加入估值标尺`);
+      showToast(`已将 #${newId} (${method} ¥${fmtFixed(price, 2)}) 加入估值标尺`);
     }
 
     function posRulerTip(cx, cy) {
@@ -2756,10 +2805,30 @@
     function renderValuationRuler(base, val, dcf) {
       const refPrice = base.refPrice;
       const safePePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
-      const peBtn = document.getElementById('rulerAddPeBtn');
-      const dcfBtn = document.getElementById('rulerAddDcfBtn');
-      if (peBtn) peBtn.textContent = `+ 加入 PE (¥${fmtFixed(safePePrice, 2)})`;
-      if (dcfBtn) dcfBtn.textContent = `+ 加入 DCF (¥${fmtFixed(dcf.dcfPrice, 2)})`;
+
+      // 同步公式卡片右上角「情景标签 + 加入估值标尺」上下文按钮（PE / DCF 页签展示，反向 DCF 隐藏）
+      const pinControls = document.getElementById('formulaPinControls');
+      const pinBtn = document.getElementById('formulaPinToRulerBtn');
+      const pinLabel = document.getElementById('formulaPinBtnLabel');
+      const activeTab = formulaState.activeTab;
+      if (pinControls && pinBtn && pinLabel) {
+        const showPin = activeTab === 'pe' || activeTab === 'dcf';
+        pinControls.classList.toggle('hidden', !showPin);
+        if (showPin) {
+          const isDcfTab = activeTab === 'dcf';
+          const livePrice = isDcfTab ? dcf.dcfPrice : safePePrice;
+          pinBtn.className = isDcfTab
+            ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
+            : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap';
+          pinLabel.textContent = `加入估值标尺 (${isDcfTab ? 'DCF' : 'PE'} ¥${fmtFixed(livePrice, 2)})`;
+        }
+      }
+
+      const clearBtn = document.getElementById('rulerClearBtn');
+      if (clearBtn) {
+        clearBtn.textContent = rulerPoints.length > 0 ? `清空 (${rulerPoints.length})` : '清空';
+        clearBtn.classList.toggle('opacity-50', rulerPoints.length === 0);
+      }
 
       const pillsEl = document.getElementById('rulerStatPills');
       const svg = document.getElementById('valuationRulerSvg');
@@ -2770,7 +2839,7 @@
       const getUp = p => (refPrice > 0 ? ((p - refPrice) / refPrice) * 100 : 0);
 
       if (rulerPoints.length === 0) {
-        pillsEl.innerHTML = '<span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">尚未加入对比情景 · 调好参数后点击右侧「+ 加入 PE」或「+ 加入 DCF」即可打点对比</span>';
+        pillsEl.innerHTML = '<span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">尚未加入对比情景 · 在上方 PE / DCF 公式卡片右上角输入情景标签并点击「加入估值标尺」即可打点对比</span>';
       } else {
         const prices = rulerPoints.map(p => p.price);
         const minP = Math.min(...prices);
@@ -2786,8 +2855,8 @@
         `;
       }
 
-      // Render SVG Ruler
-      const W = 980, padL = 48, padR = 48, plotW = W - padL - padR, axisY = 185;
+      // Render SVG Ruler（同价聚合串珠 + 邻价水平防重叠 + 短实线定位脚 + 动态高度防溢出）
+      const W = 980, padL = 48, padR = 48, plotW = W - padL - padR;
       const allVals = [refPrice, ...rulerPoints.map(p => p.price)];
       const rawMin = Math.min(...allVals);
       const rawMax = Math.max(...allVals);
@@ -2800,11 +2869,99 @@
       const textMuted = isDark ? '#94a3b8' : '#64748b';
       const textStrong = isDark ? '#f8fafc' : '#0f172a';
 
+      // 1) 将完全同价（保留2位小数）的点位聚合为同一组，共用顶部一个价格标签，避免重复文案和虚线遮挡
+      const sortedPts = [...rulerPoints].sort((a, b) => (a.price - b.price) || (a.id - b.id));
+      const groups = [];
+      sortedPts.forEach(p => {
+        const priceKey = fmtFixed(p.price, 2);
+        const last = groups[groups.length - 1];
+        if (last && last.priceKey === priceKey) {
+          last.points.push(p);
+        } else {
+          const tx = toX(p.price);
+          groups.push({
+            priceKey,
+            price: p.price,
+            trueX: tx,
+            drawX: tx,
+            points: [p]
+          });
+        }
+      });
+
+      const BEAD_R = 11;
+      const ROW_STEP = 25;
+      const COL_DX = 25;
+      const FOOT_GAP = 25; // X 轴到最底层珠子中心的距离
+      const PILL_OFFSET = 21; // 最顶层珠子中心到价格胶囊中心的距离
+      const MIN_COL_GAP = 62;
+      const minDrawX = padL + 30;
+      const maxDrawX = padL + plotW - 30;
+
+      // 2) 相近但不同价格的组先水平轻度推开，保证价格标签和珠子互不遮挡
+      for (let iter = 0; iter < 18; iter++) {
+        let moved = false;
+        for (let i = 1; i < groups.length; i++) {
+          const prev = groups[i - 1];
+          const curr = groups[i];
+          const gap = curr.drawX - prev.drawX;
+          if (gap < MIN_COL_GAP) {
+            const push = (MIN_COL_GAP - gap) / 2;
+            prev.drawX -= push;
+            curr.drawX += push;
+            moved = true;
+          }
+        }
+        for (let i = 0; i < groups.length; i++) {
+          groups[i].drawX = Math.max(minDrawX, Math.min(maxDrawX, groups[i].drawX));
+        }
+        for (let i = 1; i < groups.length; i++) {
+          if (groups[i].drawX < groups[i - 1].drawX + MIN_COL_GAP) {
+            groups[i].drawX = Math.min(maxDrawX, groups[i - 1].drawX + MIN_COL_GAP);
+          }
+        }
+        for (let i = groups.length - 2; i >= 0; i--) {
+          if (groups[i].drawX > groups[i + 1].drawX - MIN_COL_GAP) {
+            groups[i].drawX = Math.max(minDrawX, groups[i + 1].drawX - MIN_COL_GAP);
+          }
+        }
+        if (!moved) break;
+      }
+
+      // 3) 计算每组尺寸（>=5 个同价点自动双列紧凑排布）；若极端密集（超过~14个不同价格）才自动抬升到上层
+      const tierOccupancy = [];
+      groups.forEach(g => {
+        g.cols = g.points.length >= 5 ? 2 : 1;
+        g.rows = Math.ceil(g.points.length / g.cols);
+        g.stackHeight = (g.rows - 1) * ROW_STEP + BEAD_R + PILL_OFFSET + 12;
+
+        let baseAboveAxis = FOOT_GAP;
+        for (let i = 0; i < tierOccupancy.length; i++) {
+          const occ = tierOccupancy[i];
+          if (Math.abs(g.drawX - occ.x) < 54) {
+            baseAboveAxis = Math.max(baseAboveAxis, occ.top + 18);
+          }
+        }
+        g.baseAboveAxis = baseAboveAxis;
+        g.topAboveAxis = baseAboveAxis + g.stackHeight;
+        tierOccupancy.push({ x: g.drawX, top: g.topAboveAxis });
+      });
+
+      // 4) 顶部固定留给「现价胶囊」与「涨跌区间标题」，画布高度随点数自适应伸展，彻底杜绝遮挡或裁切
+      const ZONE_TOP = 34;
+      const PLOT_TOP_SAFE = 68;
+      const maxContentAbove = groups.reduce((mx, g) => Math.max(mx, g.topAboveAxis), 92);
+      const axisY = Math.max(175, Math.ceil(PLOT_TOP_SAFE + maxContentAbove));
+      const H = axisY + 56;
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+      const refBadgeX = Math.max(padL + 48, Math.min(padL + plotW - 48, refX));
+
       let svgHtml = `
-        <rect x="${padL}" y="34" width="${Math.max(0, refX - padL)}" height="${axisY - 34}" fill="rgba(225,29,72,0.04)" rx="6" />
-        <rect x="${refX}" y="34" width="${Math.max(0, padL + plotW - refX)}" height="${axisY - 34}" fill="rgba(5,150,105,0.05)" rx="6" />
-        <text x="${padL + 10}" y="52" fill="#e11d48" font-size="11" font-weight="700" opacity="0.78">低于现价（折价 / 偏贵区）</text>
-        <text x="${padL + plotW - 10}" y="52" text-anchor="end" fill="#059669" font-size="11" font-weight="700" opacity="0.82">高于现价（有上涨空间区）</text>
+        <rect x="${padL}" y="${ZONE_TOP}" width="${Math.max(0, refX - padL)}" height="${axisY - ZONE_TOP}" fill="rgba(225,29,72,0.04)" rx="6" />
+        <rect x="${refX}" y="${ZONE_TOP}" width="${Math.max(0, padL + plotW - refX)}" height="${axisY - ZONE_TOP}" fill="rgba(5,150,105,0.05)" rx="6" />
+        <text x="${padL + 10}" y="${ZONE_TOP + 18}" fill="#e11d48" font-size="11" font-weight="700" opacity="0.78">低于现价（折价 / 偏贵区）</text>
+        <text x="${padL + plotW - 10}" y="${ZONE_TOP + 18}" text-anchor="end" fill="#059669" font-size="11" font-weight="700" opacity="0.82">高于现价（有上涨空间区）</text>
       `;
 
       if (rulerPoints.length >= 2) {
@@ -2815,8 +2972,8 @@
         const xAvg = toX(avg);
         svgHtml += `
           <rect x="${x1}" y="${axisY - 6}" width="${Math.max(4, x2 - x1)}" height="12" rx="6" fill="rgba(37,99,235,0.18)" stroke="rgba(37,99,235,0.4)" stroke-width="1" />
-          <line x1="${xAvg}" y1="${axisY - 13}" x2="${xAvg}" y2="${axisY + 13}" stroke="#2563eb" stroke-width="2" />
-          <text x="${xAvg}" y="${axisY + 26}" text-anchor="middle" fill="#2563eb" font-size="10.5" font-weight="700" class="font-mono">均值 ¥${fmtFixed(avg, 2)}</text>
+          <line x1="${xAvg}" y1="${axisY - 12}" x2="${xAvg}" y2="${axisY + 12}" stroke="#2563eb" stroke-width="2" />
+          <text x="${xAvg}" y="${axisY + 25}" text-anchor="middle" fill="#2563eb" font-size="10.5" font-weight="700" class="font-mono">均值 ¥${fmtFixed(avg, 2)}</text>
         `;
       }
 
@@ -2825,43 +2982,75 @@
       for (let v = minX; v <= maxX; v += step) {
         const x = toX(v);
         svgHtml += `<line x1="${x}" y1="${axisY - 4}" x2="${x}" y2="${axisY + 4}" stroke="${textMuted}" stroke-width="1.2" />`;
-        svgHtml += `<text x="${x}" y="${axisY + 42}" text-anchor="middle" fill="${textMuted}" font-size="11" class="font-mono">¥${v}</text>`;
+        svgHtml += `<text x="${x}" y="${axisY + 43}" text-anchor="middle" fill="${textMuted}" font-size="11" class="font-mono">¥${v}</text>`;
       }
 
       svgHtml += `
-        <line x1="${refX}" y1="26" x2="${refX}" y2="${axisY + 14}" stroke="${textStrong}" stroke-width="2" stroke-dasharray="5 4" />
-        <rect x="${refX - 48}" y="6" width="96" height="22" rx="11" fill="${textStrong}" />
-        <text x="${refX}" y="21" text-anchor="middle" fill="${isDark ? '#0f172a' : '#ffffff'}" font-size="11" font-weight="800" class="font-mono">现价 ¥${fmtFixed(refPrice, 2)}</text>
+        <line x1="${refX}" y1="28" x2="${refX}" y2="${axisY + 12}" stroke="${textStrong}" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.85" />
+        <rect x="${refBadgeX - 48}" y="6" width="96" height="22" rx="11" fill="${textStrong}" />
+        <text x="${refBadgeX}" y="21" text-anchor="middle" fill="${isDark ? '#0f172a' : '#ffffff'}" font-size="11" font-weight="800" class="font-mono">现价 ¥${fmtFixed(refPrice, 2)}</text>
       `;
 
-      const sorted = [...rulerPoints].sort((a, b) => a.price - b.price);
-      const laneLastX = [];
-      const LANE_HEIGHT = 42;
-      const BASE_Y = axisY - 34;
-      const MIN_GAP_PX = 76;
+      // 分层绘制：底层为无虚线的短实线定位脚，上层为圆珠/菱形及共享价格胶囊
+      let stemsLayer = '';
+      let nodesLayer = '';
+      const pillBg = isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.94)';
 
-      sorted.forEach(p => {
-        const px = toX(p.price);
-        let lane = 0;
-        while (lane < laneLastX.length && (px - laneLastX[lane]) < MIN_GAP_PX) lane++;
-        laneLastX[lane] = px;
-        const py = BASE_Y - lane * LANE_HEIGHT;
-        const isPe = p.method === 'PE';
-        const color = isPe ? '#2563eb' : '#d97706';
+      groups.forEach(g => {
+        const hasPe = g.points.some(p => p.method === 'PE');
+        const hasDcf = g.points.some(p => p.method === 'DCF');
+        const groupColor = hasPe && !hasDcf
+          ? (isDark ? '#60a5fa' : '#2563eb')
+          : (!hasPe && hasDcf ? (isDark ? '#fbbf24' : '#d97706') : (isDark ? '#e2e8f0' : '#334155'));
+        const stemColor = hasPe && !hasDcf ? '#2563eb' : (!hasPe && hasDcf ? '#d97706' : '#64748b');
 
-        svgHtml += `<line x1="${px}" y1="${py + 12}" x2="${px}" y2="${axisY}" stroke="${color}" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.55" />`;
-        svgHtml += `<circle cx="${px}" cy="${axisY}" r="3" fill="${color}" />`;
-        svgHtml += `<g class="ruler-pt-node" data-rptid="${p.id}">`;
-        svgHtml += `<text x="${px}" y="${py - 18}" text-anchor="middle" fill="${color}" font-size="11.5" font-weight="800" class="font-mono">¥${fmtFixed(p.price, 2)}</text>`;
-        if (isPe) {
-          svgHtml += `<circle cx="${px}" cy="${py}" r="12.5" fill="${color}" stroke="#ffffff" stroke-width="2.2" />`;
+        const bottomCenterY = axisY - g.baseAboveAxis;
+        const footStartY = bottomCenterY + BEAD_R + 1;
+
+        // 仅画一根从最底端到 X 轴的平滑实线短脚，绝不穿过任何圆标或价格文案
+        if (Math.abs(g.drawX - g.trueX) < 1.5) {
+          stemsLayer += `<line x1="${g.drawX}" y1="${footStartY}" x2="${g.trueX}" y2="${axisY}" stroke="${stemColor}" stroke-width="1.6" stroke-linecap="round" opacity="0.55" />`;
         } else {
-          svgHtml += `<rect x="${px - 10}" y="${py - 10}" width="20" height="20" rx="4" fill="${color}" stroke="#ffffff" stroke-width="2.2" transform="rotate(45 ${px} ${py})" />`;
+          const midY = footStartY + (axisY - footStartY) * 0.55;
+          stemsLayer += `<path d="M ${g.drawX} ${footStartY} C ${g.drawX} ${midY}, ${g.trueX} ${midY}, ${g.trueX} ${axisY}" fill="none" stroke="${stemColor}" stroke-width="1.5" stroke-linecap="round" opacity="0.5" />`;
         }
-        svgHtml += `<text x="${px}" y="${py + 4}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800" class="font-mono" pointer-events="none">${p.id}</text>`;
-        svgHtml += `</g>`;
+        stemsLayer += `<circle cx="${g.trueX}" cy="${axisY}" r="3.2" fill="${stemColor}" />`;
+
+        // 绘制组内点位（1~4个单列紧堆，>=5个双列紧凑排布）
+        g.points.forEach((p, idx) => {
+          const row = Math.floor(idx / g.cols);
+          const col = idx % g.cols;
+          const itemsInThisRow = (row === g.rows - 1) ? (g.points.length - row * g.cols) : g.cols;
+          const xOff = itemsInThisRow === 2 ? (col === 0 ? -COL_DX / 2 : COL_DX / 2) : 0;
+          const px = g.drawX + xOff;
+          const py = bottomCenterY - row * ROW_STEP;
+          const isPe = p.method === 'PE';
+          const color = isPe ? '#2563eb' : '#d97706';
+
+          nodesLayer += `<g class="ruler-pt-node" data-rptid="${p.id}">`;
+          if (isPe) {
+            nodesLayer += `<circle cx="${px}" cy="${py}" r="${BEAD_R}" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" />`;
+          } else {
+            nodesLayer += `<rect x="${px - 9}" y="${py - 9}" width="18" height="18" rx="3.5" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" transform="rotate(45 ${px} ${py})" />`;
+          }
+          nodesLayer += `<text x="${px}" y="${py + 3.8}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800" class="font-mono" pointer-events="none">${p.id}</text>`;
+          nodesLayer += `</g>`;
+        });
+
+        // 同价组仅在顶端绘制 1 枚带浅底胶囊的价格标签，清爽不重复
+        const topCenterY = bottomCenterY - (g.rows - 1) * ROW_STEP;
+        const pillY = topCenterY - PILL_OFFSET;
+        const priceText = `¥${g.priceKey}`;
+        const pillW = Math.max(48, priceText.length * 7.4 + 12);
+        nodesLayer += `
+          <g pointer-events="none">
+            <rect x="${g.drawX - pillW / 2}" y="${pillY - 9.5}" width="${pillW}" height="19" rx="9.5" fill="${pillBg}" stroke="${stemColor}" stroke-opacity="0.32" stroke-width="1" />
+            <text x="${g.drawX}" y="${pillY + 4}" text-anchor="middle" fill="${groupColor}" font-size="11" font-weight="800" class="font-mono">${priceText}</text>
+          </g>
+        `;
       });
 
+      svgHtml += `<g class="ruler-stems-layer">${stemsLayer}</g><g class="ruler-nodes-layer">${nodesLayer}</g>`;
       svg.innerHTML = svgHtml;
 
       const tip = document.getElementById('rulerHoverTip');
@@ -2892,7 +3081,7 @@
 
       // Render Compact Row List: [序号 情景标签 估值方法对应的2个tag 目标价 现价差额]
       if (rulerPoints.length === 0) {
-        listEl.innerHTML = '<div class="px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500">暂无对比情景，点击上方「+ 加入 PE」或「+ 加入 DCF」即可留存快照对比</div>';
+        listEl.innerHTML = '<div class="px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500">暂无对比情景，在上方 PE / DCF 公式卡片右上角输入情景标签并点击「加入估值标尺」即可留存快照对比</div>';
       } else {
         const head = `
           <div class="ruler-row ruler-row-head">
@@ -2989,11 +3178,22 @@
       showToast('已重置为基准默认参数并清空本地缓存');
     };
 
-    const rulerAddPeBtn = document.getElementById('rulerAddPeBtn');
-    const rulerAddDcfBtn = document.getElementById('rulerAddDcfBtn');
+    const formulaPinBtn = document.getElementById('formulaPinToRulerBtn');
+    const rulerNoteInput = document.getElementById('rulerNoteInput');
     const rulerClearBtn = document.getElementById('rulerClearBtn');
-    if (rulerAddPeBtn) rulerAddPeBtn.onclick = () => addRulerPoint('PE');
-    if (rulerAddDcfBtn) rulerAddDcfBtn.onclick = () => addRulerPoint('DCF');
+    const pinActiveTabToRuler = () => {
+      if (formulaState.activeTab === 'dcf') addRulerPoint('DCF');
+      else if (formulaState.activeTab === 'pe') addRulerPoint('PE');
+    };
+    if (formulaPinBtn) formulaPinBtn.onclick = pinActiveTabToRuler;
+    if (rulerNoteInput) {
+      rulerNoteInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          pinActiveTabToRuler();
+        }
+      });
+    }
     if (rulerClearBtn) {
       rulerClearBtn.onclick = () => {
         if (rulerPoints.length === 0) return;

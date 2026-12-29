@@ -103,13 +103,13 @@ input[type="number"] {
 }
 
 .math-exp {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   line-height: 1;
   vertical-align: super;
   margin-left: 1px;
-  opacity: 0.92;
+  opacity: 0.98;
 }
 
 .math-res {
