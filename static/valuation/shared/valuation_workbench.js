@@ -282,6 +282,7 @@
     let rulerPoints = [];
     let nextRulerId = 1;
     let activeRulerModalPoint = null;
+    let rulerPerspective = 'me'; // 'me' | 'market'
 
     // 1. 渲染完整页面骨架
     const f10Code = config.f10Code || '';
@@ -525,10 +526,6 @@
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div id="rulerStatPills" class="flex flex-wrap items-center gap-2"></div>
-            <div class="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>PE 净利润法</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block rotate-45"></span>DCF 现金流折现</span>
-            </div>
           </div>
 
           <div class="w-full overflow-x-auto">
@@ -3203,13 +3200,22 @@
       let nodesLayer = '';
       const pillBg = isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.94)';
 
+      const mktStroke = '#dc2626';
+      const mktFill = isDark ? 'rgba(127,29,29,0.55)' : '#fef2f2';
+      const mktText = isDark ? '#fca5a5' : '#dc2626';
+
       groups.forEach(g => {
         const hasPe = g.points.some(p => p.method === 'PE');
         const hasDcf = g.points.some(p => p.method === 'DCF');
-        const groupColor = hasPe && !hasDcf
-          ? (isDark ? '#60a5fa' : '#2563eb')
-          : (!hasPe && hasDcf ? (isDark ? '#fbbf24' : '#d97706') : (isDark ? '#e2e8f0' : '#334155'));
-        const stemColor = hasPe && !hasDcf ? '#2563eb' : (!hasPe && hasDcf ? '#d97706' : '#64748b');
+        const allMarket = g.points.every(p => !!p.isMarket);
+        const groupColor = allMarket
+          ? mktText
+          : (hasPe && !hasDcf
+            ? (isDark ? '#60a5fa' : '#2563eb')
+            : (!hasPe && hasDcf ? (isDark ? '#fbbf24' : '#d97706') : (isDark ? '#e2e8f0' : '#334155')));
+        const stemColor = allMarket
+          ? mktStroke
+          : (hasPe && !hasDcf ? '#2563eb' : (!hasPe && hasDcf ? '#d97706' : '#64748b'));
 
         const bottomCenterY = axisY - g.baseAboveAxis;
         const footStartY = bottomCenterY + BEAD_R + 1;
@@ -3232,15 +3238,25 @@
           const px = g.drawX + xOff;
           const py = bottomCenterY - row * ROW_STEP;
           const isPe = p.method === 'PE';
+          const isMkt = !!p.isMarket;
           const color = isPe ? '#2563eb' : '#d97706';
 
           nodesLayer += `<g class="ruler-pt-node" data-rptid="${p.id}">`;
-          if (isPe) {
-            nodesLayer += `<circle cx="${px}" cy="${py}" r="${BEAD_R}" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" />`;
+          if (!isMkt) {
+            if (isPe) {
+              nodesLayer += `<circle cx="${px}" cy="${py}" r="${BEAD_R}" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" />`;
+            } else {
+              nodesLayer += `<rect x="${px - 9}" y="${py - 9}" width="18" height="18" rx="3.5" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" transform="rotate(45 ${px} ${py})" />`;
+            }
+            nodesLayer += `<text x="${px}" y="${py + 3.8}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800" class="font-mono" pointer-events="none">${p.id}</text>`;
           } else {
-            nodesLayer += `<rect x="${px - 9}" y="${py - 9}" width="18" height="18" rx="3.5" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2" transform="rotate(45 ${px} ${py})" />`;
+            if (isPe) {
+              nodesLayer += `<circle cx="${px}" cy="${py}" r="${BEAD_R}" fill="${mktFill}" stroke="${mktStroke}" stroke-width="2.5" />`;
+            } else {
+              nodesLayer += `<rect x="${px - 9}" y="${py - 9}" width="18" height="18" rx="3.5" fill="${mktFill}" stroke="${mktStroke}" stroke-width="2.5" transform="rotate(45 ${px} ${py})" />`;
+            }
+            nodesLayer += `<text x="${px}" y="${py + 3.8}" text-anchor="middle" fill="${mktText}" font-size="10.5" font-weight="800" class="font-mono" pointer-events="none">${p.id}</text>`;
           }
-          nodesLayer += `<text x="${px}" y="${py + 3.8}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800" class="font-mono" pointer-events="none">${p.id}</text>`;
           nodesLayer += `</g>`;
         });
 
@@ -3249,9 +3265,12 @@
         const pillY = topCenterY - PILL_OFFSET;
         const priceText = `¥${g.priceKey}`;
         const pillW = Math.max(48, priceText.length * 7.4 + 12);
+        const curPillBg = allMarket ? mktFill : pillBg;
+        const curPillStrokeOp = allMarket ? '0.85' : '0.32';
+        const curPillStrokeW = allMarket ? '1.3' : '1';
         nodesLayer += `
           <g pointer-events="none">
-            <rect x="${g.drawX - pillW / 2}" y="${pillY - 9.5}" width="${pillW}" height="19" rx="9.5" fill="${pillBg}" stroke="${stemColor}" stroke-opacity="0.32" stroke-width="1" />
+            <rect x="${g.drawX - pillW / 2}" y="${pillY - 9.5}" width="${pillW}" height="19" rx="9.5" fill="${curPillBg}" stroke="${stemColor}" stroke-opacity="${curPillStrokeOp}" stroke-width="${curPillStrokeW}" />
             <text x="${g.drawX}" y="${pillY + 4}" text-anchor="middle" fill="${groupColor}" font-size="11" font-weight="800" class="font-mono">${priceText}</text>
           </g>
         `;
@@ -3268,7 +3287,7 @@
           if (!tip) return;
           const up = getUp(pt.price);
           tip.innerHTML = `
-            <div style="font-weight:800; margin-bottom:4px;">#${pt.id} · ${pt.method === 'PE' ? 'PE 净利润法' : 'DCF 折现法'} · ¥${fmtFixed(pt.price, 2)}</div>
+            <div style="font-weight:800; margin-bottom:4px;">#${pt.id} · ${pt.isMarket ? '<span style="color:#f87171;">[市场]</span> ' : ''}${pt.method === 'PE' ? 'PE 净利润法' : 'DCF 折现法'} · ¥${fmtFixed(pt.price, 2)}</div>
             <div style="color:#cbd5e1; line-height:1.5;">
               <div>相对现价：<strong style="color:${up >= 0 ? '#34d399' : '#fb7185'}">${up >= 0 ? '+' : ''}${fmtFixed(up, 1)}%</strong></div>
               <div>${escapeHtml(pt.note)}（${escapeHtml((pt.highlights || []).join(' · '))}）</div>
@@ -3305,14 +3324,19 @@
           const up = getUp(pt.price);
           const sign = diff >= 0 ? '+' : '';
           const isPe = pt.method === 'PE';
+          const isMkt = !!pt.isMarket;
           const badgeCls = isPe
             ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
             : 'bg-amber-500/15 text-amber-600 dark:text-amber-400';
           const diffCls = up >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+          const idCls = isMkt ? 'text-red-600 dark:text-red-400' : (isPe ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600 dark:text-amber-400');
           return `
             <div class="ruler-row" data-rrowid="${pt.id}">
-              <span class="font-mono font-extrabold ${isPe ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600 dark:text-amber-400'}">#${pt.id}</span>
-              <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(pt.note)}</span>
+              <span class="font-mono font-extrabold ${idCls}">#${pt.id}</span>
+              <span class="flex items-center gap-1.5 min-w-0">
+                ${isMkt ? '<span class="shrink-0 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-[10px] font-extrabold text-red-600 dark:text-red-400">市场</span>' : ''}
+                <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(pt.note)}</span>
+              </span>
               <div class="ruler-col-tags flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                 <span class="px-2 py-0.5 rounded-full font-bold ${badgeCls}">${pt.method}</span>
                 ${(pt.highlights || []).map(h => `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300">${escapeHtml(h)}</span>`).join('')}
@@ -3320,13 +3344,7 @@
               <span class="font-mono text-right font-extrabold text-slate-900 dark:text-white">¥${fmtFixed(pt.price, 2)}</span>
               <span class="font-mono text-right font-bold ${diffCls}">${sign}${fmtFixed(diff, 2)} (${sign}${fmtFixed(up, 1)}%)</span>
               <div class="flex justify-center">
-                <button type="button" data-rdelid="${pt.id}"
-                  class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
-                  title="删除 #${pt.id}" aria-label="删除 #${pt.id}">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16"></path>
-                  </svg>
-                </button>
+                <button type="button" data-rdelid="${pt.id}" class="ruler-del-btn" title="删除 #${pt.id}" aria-label="删除 #${pt.id}">删除</button>
               </div>
             </div>
           `;
@@ -3414,6 +3432,47 @@
         if (e.key === 'Enter') {
           e.preventDefault();
           pinActiveTabToRuler();
+        }
+      });
+    }
+    const rulerPerspectiveSwitch = document.getElementById('rulerPerspectiveSwitch');
+    const rulerDdToggleBtn = document.getElementById('rulerDdToggleBtn');
+    const rulerDropdownMenu = document.getElementById('rulerDropdownMenu');
+    if (rulerPerspectiveSwitch) {
+      const syncRulerPerspectiveUI = () => {
+        rulerPerspectiveSwitch.querySelectorAll('[data-ruler-p]').forEach(btn => {
+          const isMe = btn.dataset.rulerP === 'me';
+          const active = btn.dataset.rulerP === rulerPerspective;
+          if (active) {
+            btn.className = isMe
+              ? 'px-2 py-0.5 rounded text-[11px] font-bold bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-2xs cursor-pointer transition-colors'
+              : 'px-2 py-0.5 rounded text-[11px] font-bold bg-red-600 text-white shadow-2xs cursor-pointer transition-colors';
+          } else {
+            btn.className = 'px-2 py-0.5 rounded text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer transition-colors';
+          }
+        });
+      };
+      rulerPerspectiveSwitch.querySelectorAll('[data-ruler-p]').forEach(btn => {
+        btn.onclick = () => {
+          rulerPerspective = btn.dataset.rulerP === 'market' ? 'market' : 'me';
+          syncRulerPerspectiveUI();
+        };
+      });
+    }
+    if (rulerDdToggleBtn && rulerDropdownMenu) {
+      rulerDdToggleBtn.onclick = e => {
+        e.stopPropagation();
+        rulerDropdownMenu.classList.toggle('open');
+      };
+      rulerDropdownMenu.querySelectorAll('[data-ruler-pick]').forEach(btn => {
+        btn.onclick = () => {
+          if (rulerNoteInput) rulerNoteInput.value = btn.dataset.rulerPick || '';
+          rulerDropdownMenu.classList.remove('open');
+        };
+      });
+      document.addEventListener('click', e => {
+        if (!e.target.closest('#rulerComboWrap')) {
+          rulerDropdownMenu.classList.remove('open');
         }
       });
     }
