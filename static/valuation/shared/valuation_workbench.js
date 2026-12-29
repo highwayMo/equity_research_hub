@@ -283,6 +283,10 @@
     let nextRulerId = 1;
     let activeRulerModalPoint = null;
     let rulerPerspective = 'me'; // 'me' | 'market'
+    const MAX_COMPARE_COUNT = 8;
+    const selectedCompareUids = new Set();
+    let compareModalOpen = false;
+    let compareDiffOnly = false;
 
     // 1. 渲染完整页面骨架
     const f10Code = config.f10Code || '';
@@ -444,8 +448,35 @@
 
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <div id="formulaPinControls" class="flex flex-wrap items-center gap-2">
-                <input id="rulerNoteInput" type="text" placeholder="情景标签（如：偏谨慎测算）"
-                  class="w-36 sm:w-44 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500" />
+                <div id="rulerComboWrap"
+                  class="relative flex items-center rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus-within:border-blue-500 transition-colors">
+                  <div id="rulerPerspectiveSwitch"
+                    class="flex items-center gap-0.5 p-0.5 ml-1 rounded-md bg-slate-200/75 dark:bg-slate-900/80 shrink-0">
+                    <button type="button" data-ruler-p="me"
+                      class="px-2 py-0.5 rounded text-[11px] font-bold bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-2xs cursor-pointer transition-colors">我</button>
+                    <button type="button" data-ruler-p="market"
+                      class="px-2 py-0.5 rounded text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer transition-colors">市场</button>
+                  </div>
+                  <input id="rulerNoteInput" type="text" placeholder="情景标签（如：偏谨慎测算）"
+                    class="w-32 sm:w-40 px-2 py-1.5 bg-transparent text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none text-xs" />
+                  <button id="rulerDdToggleBtn" type="button" aria-label="展开内置情景预期" title="选择内置情景预期"
+                    class="px-2 py-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 border-l border-slate-200/80 dark:border-slate-700/80 transition-colors cursor-pointer shrink-0">
+                    ▾
+                  </button>
+                  <div id="rulerDropdownMenu" class="ruler-dd-menu">
+                    <div class="px-2 py-1 text-[10.5px] font-semibold text-slate-400 dark:text-slate-500">内置情景预期</div>
+                    <div class="grid grid-cols-2 gap-1">
+                      <button type="button" data-ruler-pick="乐观"
+                        class="px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">乐观</button>
+                      <button type="button" data-ruler-pick="中性"
+                        class="px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">中性</button>
+                      <button type="button" data-ruler-pick="谨慎"
+                        class="px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">谨慎</button>
+                      <button type="button" data-ruler-pick="悲观"
+                        class="px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">悲观</button>
+                    </div>
+                  </div>
+                </div>
                 <button id="formulaPinToRulerBtn" type="button"
                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap">
                   <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -516,7 +547,35 @@
               <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">在上方估值公式卡片钉入结果，悬浮看摘要，点击点位或行回填参数</span>
             </div>
 
-            <div class="flex items-center gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <div id="rulerCompareWrap" class="relative inline-flex items-center gap-1.5">
+                <button id="rulerCompareCancelBtn" type="button"
+                  class="hidden px-2 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap">
+                  取消勾选
+                </button>
+                <button id="rulerCompareTriggerBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-400 font-semibold transition-colors cursor-pointer whitespace-nowrap">
+                  <span>对比选中 (0/8)</span>
+                  <span class="text-[10px] opacity-75">▾</span>
+                </button>
+                <div id="rulerComparePopover" class="ruler-cmp-popover">
+                  <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+                    <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">选择对比图钉（最多 8 个）</span>
+                    <span id="rulerComparePopCount" class="font-mono text-[11px] font-bold text-blue-600 dark:text-blue-400">0/8</span>
+                  </div>
+                  <div id="rulerComparePinGrid" class="ruler-cmp-pin-grid"></div>
+                  <div class="flex items-center justify-between gap-2 pt-2.5 mt-2.5 border-t border-slate-100 dark:border-slate-800">
+                    <button id="rulerComparePopClearBtn" type="button"
+                      class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                      取消勾选
+                    </button>
+                    <button id="rulerCompareStartBtn" type="button" disabled
+                      class="px-3 py-1 rounded-lg text-[11px] font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 text-white transition-colors cursor-pointer disabled:cursor-not-allowed">
+                      开始对比 (0)
+                    </button>
+                  </div>
+                </div>
+              </div>
               <button id="rulerClearBtn" type="button"
                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors cursor-pointer">
                 清空
@@ -714,16 +773,24 @@
       <div id="rulerHoverTip"></div>
 
       <div id="rulerModalBackdrop" class="drum-backdrop" role="dialog" aria-modal="true" aria-labelledby="rulerModalTitle">
-        <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-[520px] p-5 space-y-4">
+        <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-[560px] p-5 space-y-4">
           <div class="flex items-start justify-between gap-3">
-            <div>
+            <div class="flex-1 min-w-0">
               <div id="rulerModalBadge" class="mb-1"></div>
               <h3 id="rulerModalTitle" class="text-base font-extrabold"></h3>
-              <p id="rulerModalSub" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+              <div class="flex items-center gap-2 mt-2">
+                <label for="rulerModalNoteInput" class="text-xs text-slate-500 dark:text-slate-400 shrink-0">情景标签：</label>
+                <input id="rulerModalNoteInput" type="text" maxlength="40" placeholder="输入情景标签（回车保存）"
+                  class="flex-1 min-w-0 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500 transition-colors" />
+                <button id="rulerModalNoteSaveBtn" type="button"
+                  class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white border border-blue-200/80 dark:border-blue-800/70 transition-colors cursor-pointer">
+                  保存
+                </button>
+              </div>
             </div>
             <button id="rulerModalClose" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none cursor-pointer px-1">×</button>
           </div>
-          <div id="rulerModalParams" class="grid grid-cols-2 gap-2"></div>
+          <div id="rulerModalParams" class="space-y-3.5 max-h-[60vh] overflow-y-auto pr-0.5"></div>
           <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
             <button id="rulerModalDeleteBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer">删除此点</button>
             <div class="flex items-center gap-2">
@@ -731,6 +798,28 @@
               <button id="rulerModalApplyBtn" type="button" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer">一键回填这组参数</button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- 多情景参数差异对比大弹窗（最多 8 个，2x4 卡片网格） -->
+      <div id="rulerCompareModalBackdrop" class="drum-backdrop" role="dialog" aria-modal="true" aria-labelledby="rulerCompareModalTitle">
+        <div id="rulerCompareModalBox"
+          class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-[1260px] max-h-[88vh] flex flex-col overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h3 id="rulerCompareModalTitle" class="text-base font-extrabold text-slate-900 dark:text-white">多情景参数差异对比</h3>
+              <div id="rulerCompareModalMeta" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
+            </div>
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                <input id="rulerCompareDiffOnlyChk" type="checkbox" class="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                <span>只看差异项</span>
+              </label>
+              <button id="rulerCompareModalClose" type="button"
+                class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none cursor-pointer px-1">×</button>
+            </div>
+          </div>
+          <div id="rulerCompareGrid" class="p-4 sm:p-5 overflow-y-auto grid gap-3.5"></div>
         </div>
       </div>
     `;
@@ -2861,33 +2950,55 @@
     }
 
     // 6. 一维估值标尺 & 紧凑行式情景快照对比
+    function createRulerUid() {
+      return `rp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function pruneCompareSelection() {
+      const validUids = new Set(rulerPoints.map(p => p.uid));
+      Array.from(selectedCompareUids).forEach(uid => {
+        if (!validUids.has(uid)) selectedCompareUids.delete(uid);
+      });
+    }
+
     function normalizeRulerPointIds() {
       let changed = false;
       rulerPoints.forEach((pt, idx) => {
+        if (!pt.uid) {
+          pt.uid = createRulerUid();
+          changed = true;
+        }
         const oldId = Number(pt.id);
         const newId = idx + 1;
         if (oldId !== newId) {
           changed = true;
           pt.id = newId;
           if (typeof pt.note === 'string' && oldId) {
-            pt.note = pt.note.replace(new RegExp(`^(PE 法|DCF 法)情景 #${oldId}$`), `$1情景 #${newId}`);
+            pt.note = pt.note.replace(new RegExp(`^((?:市场 · )?(?:PE 法|DCF 法))情景 #${oldId}$`), `$1情景 #${newId}`);
           }
         }
       });
       nextRulerId = rulerPoints.length + 1;
+      pruneCompareSelection();
       return changed;
     }
 
     function deleteRulerPoint(delId) {
       const idx = rulerPoints.findIndex(p => Number(p.id) === Number(delId));
       if (idx === -1) return;
+      const removed = rulerPoints[idx];
       rulerPoints.splice(idx, 1);
+      if (removed && removed.uid) selectedCompareUids.delete(removed.uid);
       normalizeRulerPointIds();
       saveRulerPoints();
       if (activeRulerModalPoint && Number(activeRulerModalPoint.id) === Number(delId)) {
         closeRulerModal();
       }
       if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
+      if (compareModalOpen) {
+        if (selectedCompareUids.size < 2) closeCompareModal();
+        else renderCompareModal();
+      }
       showToast(`已删除 #${delId} 号对比点`);
     }
 
@@ -2918,26 +3029,30 @@
       const safePePrice = val.targetPrice * (1 - formulaState.safetyMargin / 100);
       const price = Number((isPe ? safePePrice : dcf.dcfPrice).toFixed(2));
       const newId = rulerPoints.length + 1;
+      const isMarket = rulerPerspective === 'market';
       const noteEl = document.getElementById('rulerNoteInput');
       const rawNote = noteEl ? noteEl.value.trim() : '';
-      const note = rawNote || `${isPe ? 'PE 法' : 'DCF 法'}情景 #${newId}`;
+      const note = rawNote || `${isMarket ? '市场 · ' : ''}${isPe ? 'PE 法' : 'DCF 法'}情景 #${newId}`;
 
       const snapshot = buildUnifiedSnapshot();
-      const params = {
-        '预估归母净利': `${fmtFixed(val.netProfit, 2)} 亿`,
-        '总股本': `${fmtFixed(base.totalShares, 2)} 亿股`,
-        '参考现价': `${fmtFixed(base.refPrice, 2)} 元`
+      const operatingParams = (typeof config.formatScenarioParams === 'function')
+        ? (config.formatScenarioParams(snapshot.custom, api) || {})
+        : {};
+      const formulaParams = {
+        '预估归母净利': `${fmtFixed(val.netProfit, 2)} 亿`
       };
       if (isPe) {
-        params['目标 PE'] = `${fmtFixed(base.targetPe, 2)}x`;
-        params['安全边际'] = `${fmtFixed(formulaState.safetyMargin, 1)}%`;
-        params['股息支付率'] = `${fmtFixed(base.payoutRatio, 1)}%`;
+        formulaParams['目标 PE'] = `${fmtFixed(base.targetPe, 2)}x`;
+        formulaParams['安全边际'] = `${fmtFixed(formulaState.safetyMargin, 1)}%`;
       } else {
-        params['基期 FCFF₀'] = `${fmtFixed(dcf.fcff0, 1)} 亿`;
-        params['显性增速 g'] = `${fmtFixed(formulaState.fcfGrowth, 2)}%`;
-        params['WACC 折现率'] = `${fmtFixed(formulaState.wacc, 2)}%`;
-        params['永续增速 g∞'] = `${fmtFixed(formulaState.termGrowth, 2)}%`;
-        params['显性期 / 净债务'] = `${dcf.n} 年 / ${fmtFixed(formulaState.netDebt, 1)} 亿`;
+        formulaParams['基期 FCFF₀'] = `${fmtFixed(dcf.fcff0, 1)} 亿`;
+        formulaParams['D&A 折旧 / CapEx'] = `${fmtFixed(formulaState.da, 1)} / ${fmtFixed(formulaState.capex, 1)} 亿`;
+        formulaParams['营运资金 ΔNWC'] = `${fmtFixed(formulaState.nwcChange, 1)} 亿`;
+        formulaParams['显性期 n'] = `${dcf.n} 年`;
+        formulaParams['显性增速 g'] = `${fmtFixed(formulaState.fcfGrowth, 2)}%`;
+        formulaParams['WACC 折现率'] = `${fmtFixed(formulaState.wacc, 2)}%`;
+        formulaParams['永续增速 g∞'] = `${fmtFixed(formulaState.termGrowth, 2)}%`;
+        formulaParams['净债务'] = `${fmtFixed(formulaState.netDebt, 2)} 亿`;
       }
 
       const highlights = isPe
@@ -2945,12 +3060,15 @@
         : [`WACC ${fmtFixed(formulaState.wacc, 1)}%`, `g ${fmtFixed(formulaState.fcfGrowth, 1)}%`];
 
       rulerPoints.push({
+        uid: createRulerUid(),
         id: newId,
         method,
+        isMarket,
         price,
         note,
         highlights,
-        params,
+        operatingParams,
+        formulaParams,
         snapshot,
         createdAt: new Date().toISOString()
       });
@@ -2958,7 +3076,7 @@
       if (noteEl) noteEl.value = '';
       saveRulerPoints();
       if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
-      showToast(`已将 #${newId} (${method} ¥${fmtFixed(price, 2)}) 加入估值标尺`);
+      showToast(`已将 #${newId} (${isMarket ? '市场 · ' : ''}${method} ¥${fmtFixed(price, 2)}) 加入估值标尺`);
     }
 
     function posRulerTip(cx, cy) {
@@ -2972,6 +3090,337 @@
       tip.style.transform = `translate3d(${Math.max(8, x)}px, ${Math.max(8, y)}px, 0)`;
     }
 
+    function extractPointParamSections(pt) {
+      const isPe = pt.method === 'PE';
+      let opParams = pt.operatingParams;
+      if ((!opParams || Object.keys(opParams).length === 0) && pt.snapshot && pt.snapshot.custom && typeof config.formatScenarioParams === 'function') {
+        opParams = config.formatScenarioParams(pt.snapshot.custom, api) || {};
+      }
+
+      let fParams = pt.formulaParams;
+      if (!fParams || Object.keys(fParams).length === 0) {
+        fParams = {};
+        const legacy = pt.params || {};
+        const sf = (pt.snapshot && pt.snapshot.formula) || {};
+        const sb = (pt.snapshot && pt.snapshot.base) || {};
+        if (legacy['预估归母净利']) fParams['预估归母净利'] = legacy['预估归母净利'];
+        if (isPe) {
+          if (sb.targetPe !== undefined) fParams['目标 PE'] = `${fmtFixed(sb.targetPe, 2)}x`;
+          else if (legacy['目标 PE']) fParams['目标 PE'] = legacy['目标 PE'];
+          if (sf.safetyMargin !== undefined) fParams['安全边际'] = `${fmtFixed(sf.safetyMargin, 1)}%`;
+          else if (legacy['安全边际']) fParams['安全边际'] = legacy['安全边际'];
+        } else {
+          if (legacy['基期 FCFF₀']) fParams['基期 FCFF₀'] = legacy['基期 FCFF₀'];
+          if (sf.da !== undefined && sf.capex !== undefined) fParams['D&A 折旧 / CapEx'] = `${fmtFixed(sf.da, 1)} / ${fmtFixed(sf.capex, 1)} 亿`;
+          if (sf.nwcChange !== undefined) fParams['营运资金 ΔNWC'] = `${fmtFixed(sf.nwcChange, 1)} 亿`;
+          if (sf.years !== undefined) fParams['显性期 n'] = `${Math.round(sf.years)} 年`;
+          if (sf.fcfGrowth !== undefined) fParams['显性增速 g'] = `${fmtFixed(sf.fcfGrowth, 2)}%`;
+          if (sf.wacc !== undefined) fParams['WACC 折现率'] = `${fmtFixed(sf.wacc, 2)}%`;
+          if (sf.termGrowth !== undefined) fParams['永续增速 g∞'] = `${fmtFixed(sf.termGrowth, 2)}%`;
+          if (sf.netDebt !== undefined) fParams['净债务'] = `${fmtFixed(sf.netDebt, 2)} 亿`;
+        }
+      }
+      return {
+        opParams: opParams || {},
+        formulaParams: fParams || {}
+      };
+    }
+
+    function renderMiniPinSvg(pt, isDark) {
+      const isPe = pt.method === 'PE';
+      const isMkt = !!pt.isMarket;
+      const color = isPe ? '#2563eb' : '#d97706';
+      const mktStroke = '#dc2626';
+      const mktFill = isDark ? 'rgba(127,29,29,0.65)' : '#fef2f2';
+      const mktText = isDark ? '#fca5a5' : '#dc2626';
+      const shapeHtml = !isMkt
+        ? (isPe
+          ? `<circle cx="16" cy="16" r="11" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.8" />`
+          : `<rect x="7" y="7" width="18" height="18" rx="3.5" fill="${color}" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.8" transform="rotate(45 16 16)" />`)
+        : (isPe
+          ? `<circle cx="16" cy="16" r="10.5" fill="${mktFill}" stroke="${mktStroke}" stroke-width="2.4" />`
+          : `<rect x="7.5" y="7.5" width="17" height="17" rx="3.2" fill="${mktFill}" stroke="${mktStroke}" stroke-width="2.4" transform="rotate(45 16 16)" />`);
+      const textFill = isMkt ? mktText : '#ffffff';
+      return `
+        <svg viewBox="0 0 32 32" width="26" height="26" class="block pointer-events-none select-none">
+          ${shapeHtml}
+          <text x="16" y="19.8" text-anchor="middle" fill="${textFill}" font-size="10.5" font-weight="800" class="font-mono">${pt.id}</text>
+        </svg>
+      `;
+    }
+
+    function renderCompareSelectorUI() {
+      pruneCompareSelection();
+      const count = selectedCompareUids.size;
+      const triggerBtn = document.getElementById('rulerCompareTriggerBtn');
+      const cancelBtn = document.getElementById('rulerCompareCancelBtn');
+      const popCount = document.getElementById('rulerComparePopCount');
+      const pinGrid = document.getElementById('rulerComparePinGrid');
+      const startBtn = document.getElementById('rulerCompareStartBtn');
+      const isDark = document.documentElement.classList.contains('dark');
+
+      if (triggerBtn) {
+        const ready = count >= 2;
+        triggerBtn.className = ready
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-600 bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-blue-400 font-semibold transition-colors cursor-pointer whitespace-nowrap';
+        triggerBtn.innerHTML = `<span>对比选中 (${count}/${MAX_COMPARE_COUNT})</span><span class="text-[10px] opacity-75">▾</span>`;
+      }
+      if (cancelBtn) {
+        cancelBtn.classList.toggle('hidden', count === 0);
+      }
+      if (popCount) {
+        popCount.textContent = `${count}/${MAX_COMPARE_COUNT}`;
+      }
+      if (startBtn) {
+        startBtn.disabled = count < 2;
+        startBtn.textContent = count >= 2 ? `开始对比 (${count})` : '至少选 2 个';
+      }
+      if (pinGrid) {
+        if (rulerPoints.length === 0) {
+          pinGrid.innerHTML = '<div class="col-span-6 py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">暂无可对比图钉，请先在上方公式卡片钉入情景</div>';
+        } else {
+          pinGrid.innerHTML = rulerPoints.map(pt => {
+            const selected = selectedCompareUids.has(pt.uid);
+            const tipTitle = `#${pt.id} · ${pt.isMarket ? '[市场观点] ' : ''}${pt.note} (${pt.method} ¥${fmtFixed(pt.price, 2)})`;
+            return `
+              <button type="button" data-cmp-uid="${pt.uid}" title="${escapeHtml(tipTitle)}" aria-label="${escapeHtml(tipTitle)}"
+                class="ruler-cmp-pin-btn ${selected ? 'is-selected' : ''}">
+                ${renderMiniPinSvg(pt, isDark)}
+                ${selected ? '<span class="ruler-cmp-pin-check">✓</span>' : ''}
+              </button>
+            `;
+          }).join('');
+          pinGrid.querySelectorAll('[data-cmp-uid]').forEach(btn => {
+            btn.onclick = e => {
+              e.stopPropagation();
+              const uid = btn.dataset.cmpUid;
+              if (selectedCompareUids.has(uid)) {
+                selectedCompareUids.delete(uid);
+              } else {
+                if (selectedCompareUids.size >= MAX_COMPARE_COUNT) {
+                  showToast(`最多同时对比 ${MAX_COMPARE_COUNT} 个情景`);
+                  return;
+                }
+                selectedCompareUids.add(uid);
+              }
+              renderCompareSelectorUI();
+            };
+          });
+        }
+      }
+    }
+
+    function openCompareModal() {
+      pruneCompareSelection();
+      if (selectedCompareUids.size < 2) {
+        showToast('请至少勾选 2 个图钉进行对比');
+        return;
+      }
+      const popover = document.getElementById('rulerComparePopover');
+      if (popover) popover.classList.remove('open');
+      compareModalOpen = true;
+      renderCompareModal();
+      const backdrop = document.getElementById('rulerCompareModalBackdrop');
+      if (!backdrop) return;
+      backdrop.classList.add('open');
+      requestAnimationFrame(() => backdrop.classList.add('visible'));
+    }
+
+    function closeCompareModal() {
+      compareModalOpen = false;
+      const backdrop = document.getElementById('rulerCompareModalBackdrop');
+      if (!backdrop) return;
+      backdrop.classList.remove('visible');
+      setTimeout(() => {
+        if (!compareModalOpen) backdrop.classList.remove('open');
+      }, 180);
+    }
+
+    function renderCompareModal() {
+      const selectedPts = rulerPoints.filter(p => selectedCompareUids.has(p.uid));
+      if (selectedPts.length < 2) return;
+
+      const refPrice = lastRenderContext ? lastRenderContext.base.refPrice : (selectedPts[0].snapshot?.base?.refPrice || 0);
+      const getUp = p => (refPrice > 0 ? ((p - refPrice) / refPrice) * 100 : 0);
+
+      const extracted = selectedPts.map(pt => ({
+        pt,
+        ...extractPointParamSections(pt)
+      }));
+
+      // 计算核心经营假设的差异键（全部参与对比的情景横向比对）
+      const allOpKeys = [];
+      extracted.forEach(item => {
+        Object.keys(item.opParams).forEach(k => {
+          if (!allOpKeys.includes(k)) allOpKeys.push(k);
+        });
+      });
+      const opDiffKeys = new Set();
+      allOpKeys.forEach(k => {
+        const vals = new Set(extracted.map(item => String(item.opParams[k] ?? '—')));
+        if (vals.size > 1) opDiffKeys.add(k);
+      });
+
+      // 计算估值公式参数的差异键（同方法内比对；跨方法共享「预估归母净利」也参与比对）
+      const peItems = extracted.filter(x => x.pt.method === 'PE');
+      const dcfItems = extracted.filter(x => x.pt.method === 'DCF');
+      const computeFormulaDiffs = items => {
+        const diffSet = new Set();
+        if (items.length < 2) return diffSet;
+        const keys = [];
+        items.forEach(it => Object.keys(it.formulaParams).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+        keys.forEach(k => {
+          const vals = new Set(items.map(it => String(it.formulaParams[k] ?? '—')));
+          if (vals.size > 1) diffSet.add(k);
+        });
+        return diffSet;
+      };
+      const peFormulaDiffKeys = computeFormulaDiffs(peItems);
+      const dcfFormulaDiffKeys = computeFormulaDiffs(dcfItems);
+      if (peItems.length > 0 && dcfItems.length > 0) {
+        const npVals = new Set(extracted.map(it => String(it.formulaParams['预估归母净利'] ?? '—')));
+        if (npVals.size > 1) {
+          peFormulaDiffKeys.add('预估归母净利');
+          dcfFormulaDiffKeys.add('预估归母净利');
+        }
+      }
+
+      const totalDiffCount = new Set([...opDiffKeys, ...peFormulaDiffKeys, ...dcfFormulaDiffKeys]).size;
+      const modeLabel = peItems.length > 0 && dcfItems.length === 0
+        ? { text: 'PE 净利润法对比', cls: 'bg-blue-500/15 text-blue-600 dark:text-blue-400' }
+        : (dcfItems.length > 0 && peItems.length === 0
+          ? { text: 'DCF 折现法对比', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400' }
+          : { text: 'PE + DCF 混合对比', cls: 'bg-violet-500/15 text-violet-600 dark:text-violet-400' });
+
+      const metaEl = document.getElementById('rulerCompareModalMeta');
+      if (metaEl) {
+        metaEl.innerHTML = `
+          <span class="px-2 py-0.5 rounded-full font-bold ${modeLabel.cls}">${modeLabel.text} · ${selectedPts.length} 组</span>
+          <span class="px-2 py-0.5 rounded-full font-semibold ${totalDiffCount > 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400'}">
+            ${totalDiffCount > 0 ? `高亮 ${totalDiffCount} 项差异参数` : '全部参数完全一致'}
+          </span>
+        `;
+      }
+
+      const modalBox = document.getElementById('rulerCompareModalBox');
+      const gridEl = document.getElementById('rulerCompareGrid');
+      if (!gridEl) return;
+      if (modalBox) {
+        modalBox.classList.remove('max-w-[780px]', 'max-w-[1040px]', 'max-w-[1260px]');
+        modalBox.classList.add(selectedPts.length <= 2 ? 'max-w-[780px]' : (selectedPts.length === 3 ? 'max-w-[1040px]' : 'max-w-[1260px]'));
+      }
+      gridEl.className = `p-4 sm:p-5 overflow-y-auto grid gap-3.5 ${
+        selectedPts.length <= 2
+          ? 'grid-cols-1 sm:grid-cols-2'
+          : (selectedPts.length === 3
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4')
+      }`;
+
+      const prices = selectedPts.map(p => p.price);
+      const maxP = Math.max(...prices);
+      const minP = Math.min(...prices);
+      const hasPriceSpread = maxP - minP >= 0.01;
+
+      gridEl.innerHTML = extracted.map(({ pt, opParams, formulaParams }) => {
+        const isPe = pt.method === 'PE';
+        const isMkt = !!pt.isMarket;
+        const diffCls = isPe ? 'diff-pe' : 'diff-dcf';
+        const formulaDiffKeys = isPe ? peFormulaDiffKeys : dcfFormulaDiffKeys;
+        const up = getUp(pt.price);
+        const upCls = up >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+        const isHighest = hasPriceSpread && pt.price === maxP;
+        const isLowest = hasPriceSpread && pt.price === minP;
+
+        const opRows = Object.entries(opParams)
+          .filter(([k]) => !compareDiffOnly || opDiffKeys.has(k))
+          .map(([k, v]) => `
+            <div class="cmp-param-row ${opDiffKeys.has(k) ? diffCls : ''}">
+              <span class="text-slate-500 dark:text-slate-400 truncate">${escapeHtml(k)}</span>
+              <strong class="cmp-param-val font-mono text-slate-900 dark:text-white shrink-0">${escapeHtml(String(v))}</strong>
+            </div>
+          `).join('');
+
+        const fRows = Object.entries(formulaParams)
+          .filter(([k]) => !compareDiffOnly || formulaDiffKeys.has(k))
+          .map(([k, v]) => `
+            <div class="cmp-param-row ${formulaDiffKeys.has(k) ? diffCls : ''}">
+              <span class="text-slate-500 dark:text-slate-400 truncate">${escapeHtml(k)}</span>
+              <strong class="cmp-param-val font-mono text-slate-900 dark:text-white shrink-0">${escapeHtml(String(v))}</strong>
+            </div>
+          `).join('');
+
+        const hasAnyRow = Boolean(opRows || fRows);
+        const cardBorder = isMkt
+          ? 'border-red-200/90 dark:border-red-900/70'
+          : (isPe ? 'border-slate-200 dark:border-slate-700/80' : 'border-amber-200/80 dark:border-amber-900/60');
+
+        return `
+          <div class="rounded-2xl border ${cardBorder} bg-white dark:bg-slate-900/90 p-3.5 flex flex-col justify-between gap-3 shadow-2xs">
+            <div class="space-y-3">
+              <!-- 卡头 -->
+              <div class="pb-2.5 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-1">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="font-mono text-xs font-extrabold ${isMkt ? 'text-red-600 dark:text-red-400' : (isPe ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600 dark:text-amber-400')}">#${pt.id}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono ${isPe ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}">${pt.method}</span>
+                    ${isMkt ? '<span class="px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-[10px] font-extrabold text-red-600 dark:text-red-400">市场观点</span>' : ''}
+                  </div>
+                  ${isHighest ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">最高</span>' : ''}
+                  ${isLowest ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">最低</span>' : ''}
+                </div>
+                <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(pt.note)}">${escapeHtml(pt.note)}</div>
+                <div class="flex items-baseline justify-between gap-2 pt-0.5">
+                  <span class="font-mono text-lg font-extrabold text-slate-900 dark:text-white">¥${fmtFixed(pt.price, 2)}</span>
+                  <span class="font-mono text-xs font-bold ${upCls}">${up >= 0 ? '+' : ''}${fmtFixed(up, 1)}%</span>
+                </div>
+              </div>
+
+              <!-- 参数差异区 -->
+              ${!hasAnyRow ? '<div class="py-6 text-center text-xs text-slate-400 dark:text-slate-500">与其他情景无差异项</div>' : ''}
+              ${opRows ? `
+                <div class="space-y-1">
+                  <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 dark:text-slate-500">
+                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                    <span>核心经营假设</span>
+                  </div>
+                  <div class="space-y-1">${opRows}</div>
+                </div>
+              ` : ''}
+              ${fRows ? `
+                <div class="space-y-1">
+                  <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 dark:text-slate-500">
+                    <span class="w-1.5 h-1.5 rounded-full ${isPe ? 'bg-indigo-500' : 'bg-amber-500'}"></span>
+                    <span>${isPe ? 'PE 公式参数' : 'DCF 公式参数'}</span>
+                  </div>
+                  <div class="space-y-1">${fRows}</div>
+                </div>
+              ` : ''}
+            </div>
+
+            <button type="button" data-cmp-apply="${pt.uid}"
+              class="w-full py-1.5 rounded-xl text-[11.5px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-blue-600 hover:border-blue-600 hover:text-white transition-colors cursor-pointer">
+              回填此情景参数
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      gridEl.querySelectorAll('[data-cmp-apply]').forEach(btn => {
+        btn.onclick = () => {
+          const pt = rulerPoints.find(x => x.uid === btn.dataset.cmpApply);
+          if (!pt || !pt.snapshot) return;
+          closeCompareModal();
+          applyUnifiedState(pt.snapshot);
+          if (pt.method === 'DCF') formulaState.activeTab = 'dcf';
+          else if (pt.method === 'PE') formulaState.activeTab = 'pe';
+          recalculate();
+          showToast(`已回填 #${pt.id}（${pt.method} ¥${fmtFixed(pt.price, 2)}）的参数快照`);
+        };
+      });
+    }
+
     function openRulerModal(pt) {
       activeRulerModalPoint = pt;
       const backdrop = document.getElementById('rulerModalBackdrop');
@@ -2980,18 +3429,45 @@
       const up = refPrice > 0 ? ((pt.price - refPrice) / refPrice) * 100 : 0;
       const isPe = pt.method === 'PE';
       document.getElementById('rulerModalBadge').innerHTML = `
-        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono ${isPe ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}">
-          #${pt.id} · ${isPe ? 'PE 净利润估值法' : 'DCF 自由现金流折现'}
-        </span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${pt.isMarket ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400">市场观点</span>' : ''}
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono ${isPe ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}">
+            #${pt.id} · ${isPe ? 'PE 净利润估值法' : 'DCF 自由现金流折现'}
+          </span>
+        </div>
       `;
       document.getElementById('rulerModalTitle').textContent = `目标价 ¥${fmtFixed(pt.price, 2)}（相对现价 ${up >= 0 ? '+' : ''}${fmtFixed(up, 1)}%）`;
-      document.getElementById('rulerModalSub').textContent = `情景标签：${pt.note}`;
-      document.getElementById('rulerModalParams').innerHTML = Object.entries(pt.params || {}).map(([k, v]) => `
-        <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs">
-          <span class="text-slate-500 dark:text-slate-400">${escapeHtml(k)}</span>
-          <strong class="font-mono text-slate-900 dark:text-white">${escapeHtml(String(v))}</strong>
-        </div>
-      `).join('');
+      const modalNoteInput = document.getElementById('rulerModalNoteInput');
+      if (modalNoteInput) modalNoteInput.value = pt.note || '';
+
+      const { opParams, formulaParams } = extractPointParamSections(pt);
+      const opEntries = Object.entries(opParams);
+      const formulaEntries = Object.entries(formulaParams);
+
+      const renderParamSection = (title, dotCls, entries) => {
+        if (!entries.length) return '';
+        return `
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
+              <span>${escapeHtml(title)}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${entries.map(([k, v]) => `
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                  <span class="text-slate-500 dark:text-slate-400 truncate">${escapeHtml(k)}</span>
+                  <strong class="font-mono text-slate-900 dark:text-white shrink-0">${escapeHtml(String(v))}</strong>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      };
+
+      document.getElementById('rulerModalParams').innerHTML = [
+        renderParamSection('核心经营假设（模块 01）', 'bg-blue-500', opEntries),
+        renderParamSection(isPe ? '估值公式参数（PE 净利润法）' : '估值公式参数（DCF 折现法）', isPe ? 'bg-indigo-500' : 'bg-amber-500', formulaEntries)
+      ].join('');
       backdrop.classList.add('open');
       requestAnimationFrame(() => backdrop.classList.add('visible'));
     }
@@ -3033,6 +3509,7 @@
         clearBtn.textContent = rulerPoints.length > 0 ? `清空 (${rulerPoints.length})` : '清空';
         clearBtn.classList.toggle('opacity-50', rulerPoints.length === 0);
       }
+      renderCompareSelectorUI();
 
       const pillsEl = document.getElementById('rulerStatPills');
       const svg = document.getElementById('valuationRulerSvg');
@@ -3164,8 +3641,8 @@
       let svgHtml = `
         <rect x="${padL}" y="${ZONE_TOP}" width="${Math.max(0, refX - padL)}" height="${axisY - ZONE_TOP}" fill="rgba(225,29,72,0.04)" rx="6" />
         <rect x="${refX}" y="${ZONE_TOP}" width="${Math.max(0, padL + plotW - refX)}" height="${axisY - ZONE_TOP}" fill="rgba(5,150,105,0.05)" rx="6" />
-        <text x="${padL + 10}" y="${ZONE_TOP + 18}" fill="#e11d48" font-size="11" font-weight="700" opacity="0.78">低于现价（折价 / 偏贵区）</text>
-        <text x="${padL + plotW - 10}" y="${ZONE_TOP + 18}" text-anchor="end" fill="#059669" font-size="11" font-weight="700" opacity="0.82">高于现价（有上涨空间区）</text>
+        <text x="${padL + 10}" y="${ZONE_TOP + 18}" fill="#e11d48" font-size="11" font-weight="700" opacity="0.78">低于现价</text>
+        <text x="${padL + plotW - 10}" y="${ZONE_TOP + 18}" text-anchor="end" fill="#059669" font-size="11" font-weight="700" opacity="0.82">高于现价</text>
       `;
 
       if (rulerPoints.length >= 2) {
@@ -3287,7 +3764,7 @@
           if (!tip) return;
           const up = getUp(pt.price);
           tip.innerHTML = `
-            <div style="font-weight:800; margin-bottom:4px;">#${pt.id} · ${pt.isMarket ? '<span style="color:#f87171;">[市场]</span> ' : ''}${pt.method === 'PE' ? 'PE 净利润法' : 'DCF 折现法'} · ¥${fmtFixed(pt.price, 2)}</div>
+            <div style="font-weight:800; margin-bottom:4px;">#${pt.id} · ${pt.isMarket ? '<span style="color:#f87171;">[市场观点]</span> ' : ''}${pt.method === 'PE' ? 'PE 净利润法' : 'DCF 折现法'} · ¥${fmtFixed(pt.price, 2)}</div>
             <div style="color:#cbd5e1; line-height:1.5;">
               <div>相对现价：<strong style="color:${up >= 0 ? '#34d399' : '#fb7185'}">${up >= 0 ? '+' : ''}${fmtFixed(up, 1)}%</strong></div>
               <div>${escapeHtml(pt.note)}（${escapeHtml((pt.highlights || []).join(' · '))}）</div>
@@ -3476,11 +3953,56 @@
         }
       });
     }
+    const rulerCompareTriggerBtn = document.getElementById('rulerCompareTriggerBtn');
+    const rulerCompareCancelBtn = document.getElementById('rulerCompareCancelBtn');
+    const rulerComparePopover = document.getElementById('rulerComparePopover');
+    const rulerComparePopClearBtn = document.getElementById('rulerComparePopClearBtn');
+    const rulerCompareStartBtn = document.getElementById('rulerCompareStartBtn');
+    const rulerCompareModalBackdrop = document.getElementById('rulerCompareModalBackdrop');
+    const rulerCompareModalClose = document.getElementById('rulerCompareModalClose');
+    const rulerCompareDiffOnlyChk = document.getElementById('rulerCompareDiffOnlyChk');
+
+    const clearCompareSelection = () => {
+      if (selectedCompareUids.size === 0) return;
+      selectedCompareUids.clear();
+      renderCompareSelectorUI();
+    };
+    if (rulerCompareTriggerBtn && rulerComparePopover) {
+      rulerCompareTriggerBtn.onclick = e => {
+        e.stopPropagation();
+        renderCompareSelectorUI();
+        rulerComparePopover.classList.toggle('open');
+      };
+      document.addEventListener('click', e => {
+        if (!e.target.closest('#rulerCompareWrap')) {
+          rulerComparePopover.classList.remove('open');
+        }
+      });
+    }
+    if (rulerCompareCancelBtn) rulerCompareCancelBtn.onclick = clearCompareSelection;
+    if (rulerComparePopClearBtn) rulerComparePopClearBtn.onclick = e => { e.stopPropagation(); clearCompareSelection(); };
+    if (rulerCompareStartBtn) rulerCompareStartBtn.onclick = e => { e.stopPropagation(); openCompareModal(); };
+    if (rulerCompareModalClose) rulerCompareModalClose.onclick = closeCompareModal;
+    if (rulerCompareModalBackdrop) {
+      rulerCompareModalBackdrop.addEventListener('click', e => {
+        if (e.target === rulerCompareModalBackdrop) closeCompareModal();
+      });
+    }
+    if (rulerCompareDiffOnlyChk) {
+      rulerCompareDiffOnlyChk.onchange = () => {
+        compareDiffOnly = !!rulerCompareDiffOnlyChk.checked;
+        if (compareModalOpen) renderCompareModal();
+      };
+    }
+
     if (rulerClearBtn) {
       rulerClearBtn.onclick = () => {
         if (rulerPoints.length === 0) return;
         rulerPoints = [];
         nextRulerId = 1;
+        selectedCompareUids.clear();
+        if (rulerComparePopover) rulerComparePopover.classList.remove('open');
+        if (compareModalOpen) closeCompareModal();
         saveRulerPoints();
         if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
         showToast('已清空估值标尺对比点');
@@ -3492,6 +4014,38 @@
     const rulerModalCancelBtn = document.getElementById('rulerModalCancelBtn');
     const rulerModalDeleteBtn = document.getElementById('rulerModalDeleteBtn');
     const rulerModalApplyBtn = document.getElementById('rulerModalApplyBtn');
+    const rulerModalNoteInput = document.getElementById('rulerModalNoteInput');
+    const rulerModalNoteSaveBtn = document.getElementById('rulerModalNoteSaveBtn');
+
+    const saveModalNote = (silentIfSame = false) => {
+      if (!activeRulerModalPoint || !rulerModalNoteInput) return;
+      const nextNote = rulerModalNoteInput.value.trim();
+      if (!nextNote) {
+        rulerModalNoteInput.value = activeRulerModalPoint.note || '';
+        return;
+      }
+      if (nextNote === activeRulerModalPoint.note) {
+        if (!silentIfSame) showToast('情景标签未发生变化');
+        return;
+      }
+      activeRulerModalPoint.note = nextNote;
+      saveRulerPoints();
+      if (lastRenderContext) renderValuationRuler(lastRenderContext.base, lastRenderContext.val, lastRenderContext.dcf);
+      if (compareModalOpen) renderCompareModal();
+      showToast(`已更新 #${activeRulerModalPoint.id} 情景标签`);
+    };
+
+    if (rulerModalNoteSaveBtn) rulerModalNoteSaveBtn.onclick = () => saveModalNote(false);
+    if (rulerModalNoteInput) {
+      rulerModalNoteInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveModalNote(true);
+          rulerModalNoteInput.blur();
+        }
+      });
+      rulerModalNoteInput.addEventListener('blur', () => saveModalNote(true));
+    }
     if (rulerModalClose) rulerModalClose.onclick = closeRulerModal;
     if (rulerModalCancelBtn) rulerModalCancelBtn.onclick = closeRulerModal;
     if (rulerModalBackdrop) {
@@ -3520,7 +4074,12 @@
       };
     }
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && activeRulerModalPoint) closeRulerModal();
+      if (e.key === 'Escape') {
+        if (compareModalOpen) closeCompareModal();
+        if (activeRulerModalPoint) closeRulerModal();
+        if (rulerDropdownMenu) rulerDropdownMenu.classList.remove('open');
+        if (rulerComparePopover) rulerComparePopover.classList.remove('open');
+      }
     });
 
     // 页面离开或关闭前，若有尚未刷盘的防抖参数，立即通过 sendBeacon 落盘

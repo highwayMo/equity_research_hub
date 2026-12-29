@@ -531,3 +531,127 @@ input[type="number"] {
 }
 .ruler-dd-menu.open { display: block; }
 
+/* 估值标尺：3x6 迷你图钉对比选择弹层 */
+.ruler-cmp-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 274px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  padding: 10px;
+  z-index: 65;
+  display: none;
+}
+.dark .ruler-cmp-popover {
+  background: #0f172a;
+  border-color: #334155;
+  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.6);
+}
+.ruler-cmp-popover.open { display: block; }
+
+.ruler-cmp-pin-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.ruler-cmp-pin-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+.ruler-cmp-pin-btn:hover {
+  background: #f1f5f9;
+  transform: translateY(-1px);
+}
+.dark .ruler-cmp-pin-btn:hover {
+  background: rgba(30, 41, 59, 0.9);
+}
+.ruler-cmp-pin-btn.is-selected {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: #3b82f6;
+}
+.dark .ruler-cmp-pin-btn.is-selected {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #60a5fa;
+}
+.ruler-cmp-pin-check {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+/* 多情景差异对比卡片参数行高亮（PE 蓝描边+浅蓝底 / DCF 琥珀橙描边+浅橙底） */
+.cmp-param-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  border: 1.5px solid transparent;
+  background: #f8fafc;
+}
+.dark .cmp-param-row {
+  background: rgba(30, 41, 59, 0.6);
+}
+.cmp-param-row.diff-pe {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+}
+.dark .cmp-param-row.diff-pe {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.2);
+}
+.cmp-param-row.diff-pe .cmp-param-val {
+  color: #1d4ed8;
+}
+.dark .cmp-param-row.diff-pe .cmp-param-val {
+  color: #93c5fd;
+}
+.cmp-param-row.diff-dcf {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.11);
+}
+.dark .cmp-param-row.diff-dcf {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.2);
+}
+.cmp-param-row.diff-dcf .cmp-param-val {
+  color: #b45309;
+}
+.dark .cmp-param-row.diff-dcf .cmp-param-val {
+  color: #fcd34d;
+}
+
+
+
+

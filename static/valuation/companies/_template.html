@@ -227,6 +227,16 @@
         getCustomParams() {
           return readCustomParams();
         },
+        formatScenarioParams(c) {
+          if (!c || typeof c !== 'object') return {};
+          return {
+            '年营业收入': `${fmtFixed(c.revenue, 1)} 亿`,
+            '综合毛利率': `${fmtFixed(c.grossMargin, 1)}%`,
+            '期间费用率': `${fmtFixed(c.opexRatio, 1)}%`,
+            '综合所得税率': `${fmtFixed(c.taxRate, 1)}%`,
+            '非经常/其他净利': `${fmtFixed(c.otherProfit, 1)} 亿`
+          };
+        },
         applyCustomParams(saved, api) {
           if (!saved || typeof saved !== 'object') return;
           Object.keys(COMPANY_DEFAULTS).forEach(k => {

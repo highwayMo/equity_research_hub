@@ -451,6 +451,20 @@
           return readCustomParams();
         },
 
+        formatScenarioParams(c) {
+          if (!c || typeof c !== 'object') return {};
+          return {
+            '石油液体产量': `${fmtFixed(c.oilVol, 0)} 百万桶`,
+            '天然气产量': `${fmtFixed(c.gasVol, 0)} 十亿ft³`,
+            '实现原油均价': `${fmtFixed(c.oilPrice, 1)} 美元/桶`,
+            '实现天然气价': `${fmtFixed(c.gasPrice, 2)} 美元/千ft³`,
+            '桶油主要成本': `${fmtFixed(c.unitCost, 2)} 美元/桶`,
+            '综合所得税率': `${fmtFixed(c.taxRate, 1)}%`,
+            '美元/人民币汇率': `${fmtFixed(c.fxRate, 2)}`,
+            '其他净损益': `${fmtFixed(c.otherNet, 1)} 亿`
+          };
+        },
+
         applyCustomParams(saved, api) {
           if (!saved || typeof saved !== 'object') return;
           ['oilVol', 'gasVol', 'oilPrice', 'gasPrice', 'unitCost', 'taxRate', 'chinaOilShare', 'fxRate', 'otherNet'].forEach(k => {

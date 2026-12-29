@@ -393,6 +393,18 @@
           return readCustomParams();
         },
 
+        formatScenarioParams(c) {
+          if (!c || typeof c !== 'object') return {};
+          return {
+            '电解铝年销量': `${fmtFixed(c.volume, 0)} 万吨`,
+            '含税销售均价': `${fmtInt(c.aluPrice)} 元/吨`,
+            '不含税营业成本': `${fmtInt(c.unitCost)} 元/吨`,
+            '单吨期间费用': `${fmtInt(c.opex)} 元/吨`,
+            '综合所得税率': `${fmtFixed(c.taxRate, 1)}%`,
+            '深加工及其他': `${fmtFixed(c.otherProfit, 1)} 亿`
+          };
+        },
+
         applyCustomParams(saved, api) {
           if (!saved || typeof saved !== 'object') return;
           ['volume', 'aluPrice', 'unitCost', 'opex', 'taxRate', 'otherProfit'].forEach(k => {
