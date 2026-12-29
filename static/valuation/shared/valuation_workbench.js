@@ -31,6 +31,13 @@
     capex: 18.0,
     nwcChange: 2.0,
     wacc: 8.5,
+    waccRf: 2.0,
+    waccBeta: 1.0,
+    waccErp: 6.0,
+    waccSrp: 0.0,
+    waccKd: 3.5,
+    waccTax: 25.0,
+    waccDebt: 50.0,
     fcfGrowth: 4.0,
     termGrowth: 2.0,
     years: 5,
@@ -219,10 +226,6 @@
     const minCh = isMoneyLike ? Math.max(7.2, formatted.length + 0.6) : Math.max(widthCh, formatted.length + 0.6);
     return `
       <span class="var-chip tone-${tone}" data-var="${key}" data-step="${step}" data-unit="${unit}" data-label="${label}" style="min-width:${minCh}ch;">
-        <span class="nudge-btns">
-          <button type="button" class="nudge-btn" data-nudge="${key}" data-dir="1" aria-label="增加">+</button>
-          <button type="button" class="nudge-btn" data-nudge="${key}" data-dir="-1" aria-label="减少">−</button>
-        </span>
         <span class="var-lbl">${label}</span>
         <span class="var-val-wrap font-mono">
           <span class="var-val">${formatted}</span>
@@ -259,6 +262,9 @@
       ...DEFAULT_FORMULA_BASE,
       ...(config.dcfDefaults || {})
     };
+    if (!config.dcfDefaults || config.dcfDefaults.waccDebt === undefined) {
+      dcfDefaults.waccDebt = Math.max(0, Number(dcfDefaults.netDebt) || 0);
+    }
 
     const storagePrefix = config.storageKey || `valuation_${stockCode}`;
     const UNIFIED_STORAGE_KEY = `${storagePrefix}_state_v3`;
@@ -273,6 +279,7 @@
     let toastTimer = null;
     let lastBumpedVar = null;
     let drumCtx = null;
+    let subDrumCtx = null;
     let diskSaveTimer = null;
     let pendingDiskPayload = null;
     let hasUserEdited = false;
@@ -749,6 +756,8 @@
             <button id="drumCloseBtn" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none cursor-pointer px-1">×</button>
           </div>
 
+          <div id="drumWaccFormulaBox" class="hidden rounded-2xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-slate-950/60 p-3.5 sm:p-4 space-y-3"></div>
+
           <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/70 px-4 py-4 flex items-center justify-center gap-1.5 flex-wrap">
             <button id="drumSignBtn" type="button" class="hidden w-9 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-lg font-extrabold cursor-pointer hover:border-blue-500 transition mt-5" title="切换正负号">+</button>
             <div id="drumCols" class="flex items-center gap-1.5"></div>
@@ -765,6 +774,41 @@
             <div class="flex items-center gap-2">
               <button id="drumCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">取消</button>
               <button id="drumConfirmBtn" type="button" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer">确定</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第二层嵌套数字滚轮选数器（用于 WACC 公式内部所有子芯片，保持交互完全统一） -->
+      <div id="subDrumBackdrop" class="drum-backdrop drum-backdrop-sub" role="dialog" aria-modal="true" aria-labelledby="subDrumTitle">
+        <div id="subDrumDialog" class="drum-dialog space-y-4">
+          <div class="flex items-start justify-between gap-6">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 id="subDrumTitle" class="text-base font-bold">调整数值</h3>
+                <span id="subDrumUnitTag" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-500/10 text-blue-600 font-mono"></span>
+              </div>
+              <p id="subDrumDesc" class="text-xs text-slate-500 mt-0.5">每列 0–9 可上下滚动滚轮或点击数字选择，也支持下方直接键盘输入</p>
+            </div>
+            <button id="subDrumCloseBtn" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none cursor-pointer px-1">×</button>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/70 px-4 py-4 flex items-center justify-center gap-1.5 flex-wrap">
+            <button id="subDrumSignBtn" type="button" class="hidden w-9 h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono text-lg font-extrabold cursor-pointer hover:border-blue-500 transition mt-5" title="切换正负号">+</button>
+            <div id="subDrumCols" class="flex items-center gap-1.5"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-slate-500">当前值：</span>
+              <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">
+                <input id="subDrumDirectInput" type="number" step="any" class="w-28 text-right font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400 bg-transparent focus:outline-none" />
+                <span id="subDrumDirectUnit" class="text-xs text-slate-500"></span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="subDrumCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">取消</button>
+              <button id="subDrumConfirmBtn" type="button" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer">确定</button>
             </div>
           </div>
         </div>
@@ -922,8 +966,8 @@
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">支持逐位 0–9 滑动选择或键盘直接精确输入</div>
               </div>
               <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70">
-                <div class="font-bold text-slate-800 dark:text-slate-100">3. 悬停右上角 + / − 点按微调</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">笔记本触控板无需滚轮即可快捷加减</div>
+                <div class="font-bold text-slate-800 dark:text-slate-100">3. 点击 WACC 可展开公式推演</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">支持按 CAPM 与有息负债金额自动推导折现率</div>
               </div>
             </div>
 
@@ -1365,20 +1409,10 @@
           const mult = e.shiftKey ? 5 : 1;
           setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
         }, { passive: false });
-        chip.addEventListener('click', e => {
-          if (e.target.closest('[data-nudge]')) return;
+        chip.addEventListener('click', () => {
           openDrumPicker(chip, key, label, unit, '#headerBaseChips');
         });
         if (lastBumpedVar && key === lastBumpedVar) chip.classList.add('wheel-bump');
-      });
-      slot.querySelectorAll('[data-nudge]').forEach(btn => {
-        btn.onclick = e => {
-          e.stopPropagation();
-          const key = btn.dataset.nudge;
-          const dir = Number(btn.dataset.dir);
-          const step = Number(btn.closest('[data-var]').dataset.step);
-          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step, true);
-        };
       });
     }
 
@@ -1768,8 +1802,7 @@
           const mult = e.shiftKey ? 5 : 1;
           setFormulaVarValue(key, getFormulaVarValue(key) + dir * step * mult, true);
         }, { passive: false });
-        chip.addEventListener('click', e => {
-          if (e.target.closest('[data-nudge]')) return;
+        chip.addEventListener('click', () => {
           openDrumPicker(chip, key, label, unit, '#formulaBody');
         });
         if (lastBumpedVar && key === lastBumpedVar) chip.classList.add('wheel-bump');
@@ -1781,16 +1814,6 @@
         chip.addEventListener('mouseenter', () => {
           inspectGlossary({ key, kind: 'derived', label: key, unit: '' });
         });
-      });
-
-      body.querySelectorAll('[data-nudge]').forEach(btn => {
-        btn.onclick = e => {
-          e.stopPropagation();
-          const key = btn.dataset.nudge;
-          const dir = Number(btn.dataset.dir);
-          const step = Number(btn.closest('[data-var]').dataset.step);
-          setFormulaVarValue(key, getFormulaVarValue(key) + dir * step, true);
-        };
       });
 
       body.querySelectorAll('[data-rev-target]').forEach(btn => {
@@ -2721,6 +2744,360 @@
     const drumSignBtn = document.getElementById('drumSignBtn');
     const drumDirectInput = document.getElementById('drumDirectInput');
     const drumDirectUnit = document.getElementById('drumDirectUnit');
+    const drumWaccFormulaBox = document.getElementById('drumWaccFormulaBox');
+
+    const subDrumBackdrop = document.getElementById('subDrumBackdrop');
+    const subDrumDialog = document.getElementById('subDrumDialog');
+    const subDrumTitleEl = document.getElementById('subDrumTitle');
+    const subDrumUnitTagEl = document.getElementById('subDrumUnitTag');
+    const subDrumDescEl = document.getElementById('subDrumDesc');
+    const subDrumColsEl = document.getElementById('subDrumCols');
+    const subDrumSignBtn = document.getElementById('subDrumSignBtn');
+    const subDrumDirectInput = document.getElementById('subDrumDirectInput');
+    const subDrumDirectUnit = document.getElementById('subDrumDirectUnit');
+
+    const WACC_SUB_SPECS = {
+      waccRf:   { label: '无风险 Rf',   unit: '%',  step: 0.1,  min: 0,   max: 20,    dec: 2, intDigits: 2, decDigits: 2, allowNeg: false, tone: 'blue' },
+      waccBeta: { label: 'Beta β',     unit: '',   step: 0.05, min: 0.1, max: 3.5,   dec: 2, intDigits: 1, decDigits: 2, allowNeg: false, tone: 'indigo' },
+      waccErp:  { label: '风险溢价 ERP', unit: '%',  step: 0.1,  min: 0,   max: 20,    dec: 2, intDigits: 2, decDigits: 2, allowNeg: false, tone: 'indigo' },
+      waccSrp:  { label: '特定风险溢价', unit: '%',  step: 0.1,  min: 0,   max: 20,    dec: 2, intDigits: 2, decDigits: 2, allowNeg: false, tone: 'indigo' },
+      waccDebt: { label: '有息负债 D',   unit: '亿', step: 0.1,  min: 0,   max: 50000, dec: 2, intDigits: 5, decDigits: 2, allowNeg: false, tone: 'slate' },
+      waccKd:   { label: '债务成本 Kd',  unit: '%',  step: 0.1,  min: 0,   max: 25,    dec: 2, intDigits: 2, decDigits: 2, allowNeg: false, tone: 'amber' },
+      waccTax:  { label: '所得税率 T',   unit: '%',  step: 1,    min: 0,   max: 60,    dec: 1, intDigits: 2, decDigits: 1, allowNeg: false, tone: 'emerald' }
+    };
+
+    function computeWaccBreakdown(draft) {
+      const base = getBaseParams();
+      const equityVal = Math.max(0, base.refPrice * base.totalShares);
+      const debtVal = Math.max(0, Number(draft.waccDebt) || 0);
+      const totalCap = equityVal + debtVal;
+      const we = totalCap > 0 ? equityVal / totalCap : 1;
+      const wd = totalCap > 0 ? debtVal / totalCap : 0;
+      const rf = Number(draft.waccRf) || 0;
+      const beta = Number(draft.waccBeta) || 0;
+      const erp = Number(draft.waccErp) || 0;
+      const srp = Number(draft.waccSrp) || 0;
+      const kd = Number(draft.waccKd) || 0;
+      const tax = Math.min(100, Math.max(0, Number(draft.waccTax) || 0));
+      const ke = rf + beta * erp + srp;
+      const kdAfter = kd * (1 - tax / 100);
+      const rawWacc = we * ke + wd * kdAfter;
+      const wacc = Number(Math.max(0.5, Math.min(99.99, rawWacc)).toFixed(2));
+      return { equityVal, debtVal, totalCap, we, wd, ke, kdAfter, wacc };
+    }
+
+    function fmtWaccSub(val, dec) {
+      return Number(val || 0).toFixed(dec).replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
+    }
+
+    function waccSubChipHtml(subKey, val) {
+      const s = WACC_SUB_SPECS[subKey];
+      const formatted = fmtWaccSub(val, s.dec);
+      return `
+        <span class="var-chip wacc-sub-chip tone-${s.tone}" data-wsub="${subKey}" data-step="${s.step}" title="悬停滚轮微调 / 点击弹出滚轮选数器">
+          <span class="var-lbl">${s.label}</span>
+          <span class="var-val-wrap font-mono">
+            <span class="var-val">${formatted}</span>
+            ${s.unit ? `<span class="var-unit">${s.unit}</span>` : ''}
+          </span>
+        </span>
+      `;
+    }
+
+    function syncDrumDigitsFromValue(val) {
+      if (!drumCtx) return;
+      const { sign, digits } = valueToDigits(val, drumCtx.cfg);
+      drumCtx.sign = sign;
+      drumCtx.digits = digits;
+      renderDrumColumns();
+    }
+
+    function updateWaccSubDraft(subKey, nextVal) {
+      if (!drumCtx || !drumCtx.waccDraft || !isFinite(nextVal)) return;
+      const s = WACC_SUB_SPECS[subKey];
+      if (!s) return;
+      const clamped = Math.min(s.max, Math.max(s.min, nextVal));
+      drumCtx.waccDraft[subKey] = Number(clamped.toFixed(s.dec));
+      const nextCalc = computeWaccBreakdown(drumCtx.waccDraft);
+      syncDrumDigitsFromValue(nextCalc.wacc);
+      renderWaccFormulaPanel();
+    }
+
+    function stepSubDrumDigit(idx, delta) {
+      if (!subDrumCtx) return;
+      const { cfg, digits } = subDrumCtx;
+      const totalDigits = digits.length;
+      const maxUnits = Math.pow(10, totalDigits) - 1;
+      let curUnits = 0;
+      for (let i = 0; i < totalDigits; i++) {
+        curUnits = curUnits * 10 + digits[i];
+      }
+      const placeUnit = Math.pow(10, totalDigits - 1 - idx);
+      let nextUnits = curUnits + delta * placeUnit;
+      if (nextUnits < 0) {
+        if (cfg.allowNeg) {
+          subDrumCtx.sign *= -1;
+          nextUnits = Math.min(maxUnits, -nextUnits);
+        } else {
+          nextUnits = 0;
+        }
+      } else if (nextUnits > maxUnits) {
+        nextUnits = maxUnits;
+      }
+      const nextStr = String(nextUnits).padStart(totalDigits, '0');
+      subDrumCtx.digits = [...nextStr].map(Number);
+      if (nextUnits === 0 && !cfg.allowNeg) subDrumCtx.sign = 1;
+      renderSubDrumColumns();
+    }
+
+    function renderSubDrumColumns() {
+      if (!subDrumCtx) return;
+      const { cfg, digits, sign } = subDrumCtx;
+      subDrumSignBtn.classList.toggle('hidden', !cfg.allowNeg);
+      subDrumSignBtn.textContent = sign < 0 ? '−' : '+';
+      let html = '';
+      digits.forEach((d, idx) => {
+        const isInt = idx < cfg.intDigits;
+        const lbl = isInt ? (PLACE_LABELS_INT[cfg.intDigits - 1 - idx] || '') : (PLACE_LABELS_DEC[idx - cfg.intDigits] || '');
+        const topVal = (d + 1) % 10;
+        const botVal = (d + 9) % 10;
+        if (cfg.decDigits > 0 && idx === cfg.intDigits) html += '<span class="drum-dot">.</span>';
+        html += `
+          <div class="drum-col" data-sdcol="${idx}">
+            <span class="drum-col-lbl">${lbl}</span>
+            <button type="button" class="drum-arrow" data-sdarrow="${idx}" data-dir="1" aria-label="加一">▲</button>
+            <div class="drum-wheel font-mono" data-sdwheel="${idx}">
+              <div class="drum-slot adj" data-sdstep="${idx}" data-dir="1">${topVal}</div>
+              <div class="drum-slot cur">${d}</div>
+              <div class="drum-slot adj" data-sdstep="${idx}" data-dir="-1">${botVal}</div>
+            </div>
+            <button type="button" class="drum-arrow" data-sdarrow="${idx}" data-dir="-1" aria-label="减一">▼</button>
+          </div>
+        `;
+      });
+      subDrumColsEl.innerHTML = html;
+      const curVal = digitsToValue(sign, digits, cfg);
+      if (document.activeElement !== subDrumDirectInput) subDrumDirectInput.value = curVal;
+
+      subDrumColsEl.querySelectorAll('[data-sdwheel]').forEach(w => {
+        w.addEventListener('wheel', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = Number(w.dataset.sdwheel);
+          const dir = e.deltaY < 0 ? 1 : -1;
+          stepSubDrumDigit(idx, dir);
+        }, { passive: false });
+      });
+      subDrumColsEl.querySelectorAll('[data-sdarrow]').forEach(b => {
+        b.onclick = () => stepSubDrumDigit(Number(b.dataset.sdarrow), Number(b.dataset.dir));
+      });
+      subDrumColsEl.querySelectorAll('[data-sdstep]').forEach(s => {
+        s.onclick = () => stepSubDrumDigit(Number(s.dataset.sdstep), Number(s.dataset.dir));
+      });
+    }
+
+    function openSubDrumPicker(chipEl, subKey) {
+      if (!drumCtx || !drumCtx.waccDraft) return;
+      const spec = WACC_SUB_SPECS[subKey];
+      if (!spec) return;
+      const cfg = { intDigits: spec.intDigits, decDigits: spec.decDigits, allowNeg: spec.allowNeg };
+      const originRect = chipEl.getBoundingClientRect();
+      const { sign, digits } = valueToDigits(drumCtx.waccDraft[subKey], cfg);
+      subDrumCtx = { subKey, spec, cfg, sign, digits, originRect };
+      subDrumTitleEl.textContent = spec.label;
+      subDrumUnitTagEl.textContent = spec.unit || '数值';
+      subDrumDirectUnit.textContent = spec.unit || '';
+      subDrumDescEl.textContent = `共 ${cfg.intDigits} 位整数${cfg.decDigits ? ` + ${cfg.decDigits} 位小数` : ''}，每列 0–9 可滚轮滑动或下方直接键盘输入`;
+      renderSubDrumColumns();
+      subDrumBackdrop.classList.add('open');
+      subDrumDialog.style.transition = 'none';
+      const targetRect = subDrumDialog.getBoundingClientRect();
+      const dx = (originRect.left + originRect.width / 2) - (targetRect.left + targetRect.width / 2);
+      const dy = (originRect.top + originRect.height / 2) - (targetRect.top + targetRect.height / 2);
+      const scale = Math.max(0.18, Math.min(0.45, originRect.width / Math.max(1, targetRect.width)));
+      subDrumDialog.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+      subDrumDialog.style.opacity = '0.2';
+      subDrumDialog.getBoundingClientRect();
+      subDrumDialog.style.transition = '';
+      subDrumBackdrop.classList.add('visible');
+      subDrumDialog.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      subDrumDialog.style.opacity = '1';
+    }
+
+    function closeSubDrumPicker(commit = false) {
+      if (!subDrumCtx) return;
+      const ctx = subDrumCtx;
+      subDrumCtx = null;
+      if (commit) {
+        const directParsed = parseFloat(subDrumDirectInput.value);
+        const finalVal = !isNaN(directParsed) ? directParsed : digitsToValue(ctx.sign, ctx.digits, ctx.cfg);
+        updateWaccSubDraft(ctx.subKey, finalVal);
+      }
+      const targetRect = subDrumDialog.getBoundingClientRect();
+      const latestChip = drumWaccFormulaBox && drumWaccFormulaBox.querySelector(`[data-wsub="${ctx.subKey}"]`);
+      const rect = latestChip ? latestChip.getBoundingClientRect() : ctx.originRect;
+      const dx = (rect.left + rect.width / 2) - (targetRect.left + targetRect.width / 2);
+      const dy = (rect.top + rect.height / 2) - (targetRect.top + targetRect.height / 2);
+      const scale = Math.max(0.16, Math.min(0.4, rect.width / Math.max(1, targetRect.width)));
+      subDrumBackdrop.classList.remove('visible');
+      subDrumDialog.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+      subDrumDialog.style.opacity = '0';
+      setTimeout(() => {
+        if (!subDrumCtx) {
+          subDrumBackdrop.classList.remove('open');
+          subDrumDialog.style.transform = '';
+          subDrumDialog.style.opacity = '';
+        }
+      }, 240);
+    }
+
+    subDrumSignBtn.onclick = () => { if (!subDrumCtx) return; subDrumCtx.sign *= -1; renderSubDrumColumns(); };
+    subDrumDirectInput.addEventListener('input', () => {
+      if (!subDrumCtx) return;
+      const parsed = parseFloat(subDrumDirectInput.value);
+      if (isNaN(parsed)) return;
+      const { sign, digits } = valueToDigits(parsed, subDrumCtx.cfg);
+      subDrumCtx.sign = sign;
+      subDrumCtx.digits = digits;
+      renderSubDrumColumns();
+    });
+    subDrumDirectInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); closeSubDrumPicker(true); }
+    });
+    document.getElementById('subDrumConfirmBtn').onclick = () => closeSubDrumPicker(true);
+    document.getElementById('subDrumCancelBtn').onclick = () => closeSubDrumPicker(false);
+    document.getElementById('subDrumCloseBtn').onclick = () => closeSubDrumPicker(false);
+    subDrumBackdrop.addEventListener('click', e => { if (e.target === subDrumBackdrop) closeSubDrumPicker(false); });
+
+    function renderWaccFormulaPanel() {
+      if (!drumWaccFormulaBox) return;
+      if (!drumCtx || drumCtx.key !== 'wacc' || !drumCtx.waccDraft) {
+        drumWaccFormulaBox.classList.add('hidden');
+        drumWaccFormulaBox.innerHTML = '';
+        return;
+      }
+      drumWaccFormulaBox.classList.remove('hidden');
+      const d = drumCtx.waccDraft;
+      const calc = computeWaccBreakdown(d);
+      const curDrumVal = digitsToValue(drumCtx.sign, drumCtx.digits, drumCtx.cfg);
+      const isSynced = Math.abs(curDrumVal - calc.wacc) < 0.015;
+      const isDark = document.documentElement.classList.contains('dark');
+
+      const roChip = (lbl, txt) => `
+        <span class="inline-flex flex-col items-center px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/85 dark:bg-slate-900/80 align-middle">
+          <span class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight">${lbl}</span>
+          <span class="font-mono text-[12px] font-bold text-slate-800 dark:text-slate-100 leading-tight mt-0.5">${txt}</span>
+        </span>
+      `;
+
+      drumWaccFormulaBox.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold font-mono bg-amber-500 text-white">WACC 公式推演</span>
+            <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              权重：股权 <strong class="text-blue-600 dark:text-blue-400">${fmtFixed(calc.we * 100, 1)}%</strong> · 债务 <strong class="text-amber-600 dark:text-amber-400">${fmtFixed(calc.wd * 100, 1)}%</strong>
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            ${isSynced
+              ? '<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">已同步下方滚轮</span>'
+              : `<button type="button" id="waccApplyCalcBtn" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer">回填公式值 (${fmtFixed(calc.wacc, 2)}%)</button>`}
+            <button type="button" id="waccResetDraftBtn" class="text-[11px] text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline cursor-pointer">恢复默认</button>
+          </div>
+        </div>
+
+        <!-- 行 1：CAPM 股权成本公式（含特定风险溢价） -->
+        <div class="overflow-x-auto pb-0.5">
+          <div class="math-eq text-slate-900 dark:text-white mx-auto" style="gap:6px;">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 font-mono">Kₑ =</span>
+            ${waccSubChipHtml('waccRf', d.waccRf)}
+            <span class="math-op">+</span>
+            ${waccSubChipHtml('waccBeta', d.waccBeta)}
+            <span class="math-op">×</span>
+            ${waccSubChipHtml('waccErp', d.waccErp)}
+            <span class="math-op">+</span>
+            ${waccSubChipHtml('waccSrp', d.waccSrp)}
+            <span class="math-op">=</span>
+            <span class="px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold ${isDark ? 'bg-indigo-950/60 text-indigo-300 border border-indigo-800/60' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'}">
+              ${fmtFixed(calc.ke, 2)}%
+            </span>
+          </div>
+        </div>
+
+        <!-- 行 2：加权平均资本成本 WACC 分式公式 -->
+        <div class="overflow-x-auto pt-2.5 border-t border-amber-200/70 dark:border-slate-700/70 pb-0.5">
+          <div class="math-eq text-slate-900 dark:text-white mx-auto" style="gap:6px;">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 font-mono">WACC =</span>
+            <span class="frac">
+              <span class="frac-num" style="padding:2px 6px 6px;">${roChip('股权市值 E', fmtFixed(calc.equityVal, 1) + '亿')}</span>
+              <span class="frac-den" style="padding:6px 6px 2px;"><span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">E+D (${fmtFixed(calc.totalCap, 1)}亿)</span></span>
+            </span>
+            <span class="math-op">×</span>
+            ${roChip('股权成本 Kₑ', fmtFixed(calc.ke, 2) + '%')}
+            <span class="math-op">+</span>
+            <span class="frac">
+              <span class="frac-num" style="padding:2px 6px 6px;">${waccSubChipHtml('waccDebt', d.waccDebt)}</span>
+              <span class="frac-den" style="padding:6px 6px 2px;"><span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">E+D (${fmtFixed(calc.totalCap, 1)}亿)</span></span>
+            </span>
+            <span class="math-op">×</span>
+            ${waccSubChipHtml('waccKd', d.waccKd)}
+            <span class="math-op">× (1 −</span>
+            ${waccSubChipHtml('waccTax', d.waccTax)}
+            <span class="math-op">) =</span>
+            <span class="px-2.5 py-1 rounded-lg font-mono text-sm font-extrabold ${isDark ? 'bg-amber-950/70 text-amber-300 border border-amber-700/70' : 'bg-amber-100/90 text-amber-800 border border-amber-300'}">
+              ${fmtFixed(calc.wacc, 2)}%
+            </span>
+          </div>
+        </div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">
+          股权市值 E 自动联动顶部现价 × 总股本；上方所有子芯片均支持悬停滚轮微调或点击弹出统一数字滚轮选数器
+        </div>
+      `;
+
+      const applyCalcBtn = drumWaccFormulaBox.querySelector('#waccApplyCalcBtn');
+      if (applyCalcBtn) {
+        applyCalcBtn.onclick = () => {
+          syncDrumDigitsFromValue(calc.wacc);
+          renderWaccFormulaPanel();
+        };
+      }
+      const resetDraftBtn = drumWaccFormulaBox.querySelector('#waccResetDraftBtn');
+      if (resetDraftBtn) {
+        resetDraftBtn.onclick = () => {
+          drumCtx.waccDraft = {
+            waccRf: dcfDefaults.waccRf,
+            waccBeta: dcfDefaults.waccBeta,
+            waccErp: dcfDefaults.waccErp,
+            waccSrp: dcfDefaults.waccSrp,
+            waccKd: dcfDefaults.waccKd,
+            waccTax: dcfDefaults.waccTax,
+            waccDebt: dcfDefaults.waccDebt
+          };
+          const nextCalc = computeWaccBreakdown(drumCtx.waccDraft);
+          syncDrumDigitsFromValue(nextCalc.wacc);
+          renderWaccFormulaPanel();
+        };
+      }
+
+      drumWaccFormulaBox.querySelectorAll('[data-wsub]').forEach(chip => {
+        const subKey = chip.dataset.wsub;
+        const step = Number(chip.dataset.step);
+        chip.addEventListener('wheel', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+          if (!rawDelta) return;
+          const dir = rawDelta < 0 ? 1 : -1;
+          const mult = e.shiftKey ? 5 : 1;
+          updateWaccSubDraft(subKey, Number(drumCtx.waccDraft[subKey]) + dir * step * mult);
+        }, { passive: false });
+
+        chip.addEventListener('click', e => {
+          e.stopPropagation();
+          openSubDrumPicker(chip, subKey);
+        });
+      });
+    }
 
     function valueToDigits(val, cfg) {
       const sign = (cfg.allowNeg && val < 0) ? -1 : 1;
@@ -2766,6 +3143,7 @@
       drumCtx.digits = [...nextStr].map(Number);
       if (nextUnits === 0 && !cfg.allowNeg) drumCtx.sign = 1;
       renderDrumColumns();
+      if (drumCtx.key === 'wacc') renderWaccFormulaPanel();
     }
 
     function renderDrumColumns() {
@@ -2823,12 +3201,26 @@
       const cfg = VAR_CONFIG[key] || { intDigits: 5, decDigits: 2, allowNeg: false };
       const originRect = chipEl.getBoundingClientRect();
       const { sign, digits } = valueToDigits(getFormulaVarValue(key), cfg);
-      drumCtx = { key, cfg, sign, digits, originRect, scopeSelector };
-      drumTitleEl.textContent = label;
+      const isWacc = key === 'wacc';
+      const waccDraft = isWacc ? {
+        waccRf: Number(formulaState.waccRf ?? dcfDefaults.waccRf),
+        waccBeta: Number(formulaState.waccBeta ?? dcfDefaults.waccBeta),
+        waccErp: Number(formulaState.waccErp ?? dcfDefaults.waccErp),
+        waccSrp: Number(formulaState.waccSrp ?? dcfDefaults.waccSrp),
+        waccKd: Number(formulaState.waccKd ?? dcfDefaults.waccKd),
+        waccTax: Number(formulaState.waccTax ?? dcfDefaults.waccTax),
+        waccDebt: Number(formulaState.waccDebt ?? dcfDefaults.waccDebt)
+      } : null;
+      drumCtx = { key, cfg, sign, digits, originRect, scopeSelector, waccDraft };
+      drumDialog.classList.toggle('drum-dialog-wacc', isWacc);
+      drumTitleEl.textContent = isWacc ? 'WACC 加权平均资本成本' : label;
       drumUnitTagEl.textContent = unit || '数值';
       drumDirectUnit.textContent = unit || '';
-      drumDescEl.textContent = `共 ${cfg.intDigits} 位整数${cfg.decDigits ? ` + ${cfg.decDigits} 位小数` : ''}，每列 0–9 可滚轮滑动或下方直接键盘输入`;
+      drumDescEl.textContent = isWacc
+        ? '上方可通过 CAPM 与资本结构公式实时推演 WACC，下方也可直接通过滚轮或键盘手动指定'
+        : `共 ${cfg.intDigits} 位整数${cfg.decDigits ? ` + ${cfg.decDigits} 位小数` : ''}，每列 0–9 可滚轮滑动或下方直接键盘输入`;
       renderDrumColumns();
+      renderWaccFormulaPanel();
       drumBackdrop.classList.add('open');
       drumDialog.style.transition = 'none';
       const targetRect = drumDialog.getBoundingClientRect();
@@ -2849,6 +3241,9 @@
       const ctx = drumCtx;
       drumCtx = null;
       if (commit) {
+        if (ctx.key === 'wacc' && ctx.waccDraft) {
+          Object.assign(formulaState, ctx.waccDraft);
+        }
         const directParsed = parseFloat(drumDirectInput.value);
         const finalVal = !isNaN(directParsed) ? directParsed : digitsToValue(ctx.sign, ctx.digits, ctx.cfg);
         setFormulaVarValue(ctx.key, finalVal, true);
@@ -2882,13 +3277,19 @@
       drumCtx.sign = sign;
       drumCtx.digits = digits;
       renderDrumColumns();
+      if (drumCtx.key === 'wacc') renderWaccFormulaPanel();
     });
     drumDirectInput.addEventListener('keydown', e => { if (e.key === 'Enter') closeDrumPicker(true); });
     document.getElementById('drumConfirmBtn').onclick = () => closeDrumPicker(true);
     document.getElementById('drumCancelBtn').onclick = () => closeDrumPicker(false);
     document.getElementById('drumCloseBtn').onclick = () => closeDrumPicker(false);
     drumBackdrop.addEventListener('click', e => { if (e.target === drumBackdrop) closeDrumPicker(false); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && drumCtx) closeDrumPicker(false); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (subDrumCtx) closeSubDrumPicker(false);
+        else if (drumCtx) closeDrumPicker(false);
+      }
+    });
 
     // 5. 主重算链路
     function recalculate(options = {}) {

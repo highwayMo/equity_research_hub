@@ -198,41 +198,6 @@ input[type="number"] {
   animation: wheelFlash 0.16s ease-out;
 }
 
-.nudge-btns {
-  position: absolute;
-  top: -9px;
-  right: -6px;
-  display: none;
-  gap: 2px;
-  z-index: 5;
-}
-
-.var-chip:hover .nudge-btns {
-  display: inline-flex;
-}
-
-.nudge-btn {
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.18);
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 10px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-.nudge-btn:hover {
-  background: #2563eb;
-  color: #fff;
-  border-color: #2563eb;
-}
-
 .formula-card-locked {
   min-height: 480px;
   height: 480px;
@@ -286,9 +251,33 @@ input[type="number"] {
   padding: 20px 22px 18px;
   width: auto;
   max-width: calc(100vw - 24px);
+  max-height: 92vh;
+  overflow-y: auto;
   transform-origin: center center;
   transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
   will-change: transform, opacity;
+}
+
+.drum-dialog.drum-dialog-wacc {
+  width: min(880px, calc(100vw - 24px));
+}
+
+.drum-backdrop-sub {
+  z-index: 9995;
+  background: rgba(15, 23, 42, 0.36);
+}
+
+.wacc-sub-chip {
+  padding: 3px 8px;
+  border-radius: 9px;
+}
+
+.wacc-sub-chip .var-val {
+  font-size: 12.5px;
+}
+
+.wacc-sub-chip .var-lbl {
+  font-size: 9.5px;
 }
 
 .dark .drum-dialog {
